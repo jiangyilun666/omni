@@ -356,6 +356,12 @@ Each of these says so in the UI; none is presented as real work.
   bounded `omni:notify` (Electron `Notification`, unsupported-safe), localized like the
   panel, forwarded only for newly raised notifications (no history replay), respecting
   the switch, DND and quiet hours (incl. overnight ranges).
+- **Open-source siblings extracted from Omni.** `omni-trust` (policy gate, risk
+  catalogue, auto-approval rule restrictions, 8 red lines, two-class SSRF URL policy,
+  path guard, hash-chained masked audit, AES-256-GCM vault; 11 test cases / 119
+  assertion calls) and `omni-model-sign` (ECDSA P-256 provenance signatures for local
+  model files with a CLI/library; 4 test cases) are now standalone zero-dependency
+  TypeScript projects under Apache-2.0, linked from the README.
 - **Task timeline replay.** Each task detail page has a read-only “回放 / Replay” modal that
   walks stored events one at a time (created → plan → clarifications → approvals → steps
   → outcome) with play/pause/next/restart controls, progress bar, current-event card and
