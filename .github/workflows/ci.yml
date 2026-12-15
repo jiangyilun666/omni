@@ -105,15 +105,22 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - name: Install Chromium
-        run: pnpm exec playwright install --with-deps chromium
+      - name: Install browser tooling
+        run: |
+          # playwright-core is not a project dependency (it is only needed by the QA
+          # scripts), so install it outside the pnpm tree and expose it via NODE_PATH.
+          mkdir -p "$RUNNER_TEMP/pw"
+          cd "$RUNNER_TEMP/pw"
+          npm init -y >/dev/null 2>&1
+          npm install --no-audit --no-fund playwright-core@1.66.0
+          node node_modules/playwright-core/cli.js install --with-deps chromium
       - name: Serve the build
         run: |
           cd dist
           python3 -m http.server 4741 --bind 127.0.0.1 &
           sleep 2
       - name: axe over all routes
-        run: OMNI_URL=http://127.0.0.1:4741 pnpm a11y:gate
+        run: OMNI_URL=http://127.0.0.1:4741 NODE_PATH="$RUNNER_TEMP/pw/node_modules" pnpm a11y:gate
         env:
           OMNI_CHROME: ''
 
