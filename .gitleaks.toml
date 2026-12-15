@@ -51,3 +51,17 @@ regexes = ['''omni-verify-secret''']
 [[allowlists]]
 description = "The allowlist file necessarily contains the fixture strings it allowlists"
 paths = ['''^\.gitleaks\.toml$''']
+
+# 4) Cron preset expressions in src/core/engine/cron.ts trip the generic-api-key
+#    rule as false positives (e.g. "0 9 * * 1-5", "0 18 * * *"). That file holds
+#    only cron parsing/presets and no credentials, so findings there are ignored.
+[[allowlists]]
+description = "Cron preset expressions in src/core/engine/cron.ts (false positives for generic-api-key)"
+paths = ['''^src/core/engine/cron\.ts$''']
+
+# 5) The model-signing key committed here is a deliberately public DEVELOPMENT /
+#    TEST key used by tests and the local signer; it is NOT a release trust root
+#    (see README and docs/MODEL-SIGNING.md). Release keys never live in this repo.
+[[allowlists]]
+description = "Deliberately public development/test model-signing key (not a release trust root)"
+paths = ['''^tools/model-signing-key\.pem$''']
