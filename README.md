@@ -210,7 +210,16 @@ More official connectors (including a real Gmail OAuth flow when unpaused); orga
 
 ---
 
-## 8. Join the preview
+## 8. Open-source siblings — new technologies extracted from Omni
+
+Two pieces of Omni's trust stack are now standalone, zero-dependency open-source projects of their own — usable by any agent runtime, not just Omni:
+
+- **[omni-trust](https://github.com/jiangyilun666/omni-trust)** — the Trust OS kernel: one policy gate (e-stop → red lines → connection → egress → permission → auto-approval rule → risk), closed risk catalogue with deny-by-default unknowns, structured auto-approval rules that can never cover high-risk / irreversible / egress / send actions, eight red lines, a two-class SSRF URL policy, lexical path guard, append-only hash-chained audit with pre-write masking, and an AES-256-GCM vault. 11 test cases / 119 assertion calls, zero dependencies, Apache-2.0.
+- **[omni-model-sign](https://github.com/jiangyilun666/omni-model-sign)** — provenance signatures for local AI model files: ECDSA P-256/SHA-256 over `omni-model-v1:<sha256>`, with a sign / verify / keygen CLI and library. 4 test cases, zero dependencies, Apache-2.0.
+
+Both run their TypeScript source natively on Node ≥ 22.18 / 24 (`node --test`) and are extracted from the same code that guards Omni's production actions and local-model trust boundary. They are previews too (`0.1.x`) with their own honest scope notes.
+
+## 9. Join the preview
 
 - ⭐ **Star / watch** the repo to follow the road to the formal release.
 - 🐞 **Open an issue** with what you tried, what you expected and what happened (screenshots/logs welcome). Reproducible bug reports directly set priorities.
