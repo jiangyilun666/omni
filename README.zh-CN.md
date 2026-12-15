@@ -138,7 +138,7 @@ Electron 外壳：主窗口、mini 窗口、托盘、全局唤起键（`Ctrl+Alt
 - **真机核查**：Electron 真实二进制清单——**16 PASS / 0 FAIL / 4 NOT-VERIFIABLE-HERE**（Windows 11、Electron 33.4.11、125% 缩放），另有 36 条 mock-Electron 分支测试。4 条 N/V 是本机限制（物理按键、多显示器、自启注册表写入、系统通知展示）。
 - **运行质量门**：axe-core 18 条路由——**0 违规**；18 条路由——**0 console error**；测试——**849 通过 / 5 跳过**。
 
-我们把它称为 **Preview**，因为产品是真的，但还没做完：打磨、剩余路线图、用真实凭据做在线验证、CI 首次运行，以及在解冻之后的签名与打包。
+我们把它称为 **Preview**，因为产品是真的，但还没做完：打磨、剩余路线图、用真实凭据做在线验证，以及在解冻之后的签名与打包。
 
 ---
 
@@ -165,7 +165,7 @@ Electron 外壳：主窗口、mini 窗口、托盘、全局唤起键（`Ctrl+Alt
 - **Electron 只在单台主机上验证过**：Windows 11、Electron 33.4.11、单个 1920×1080 显示器、125% 缩放。macOS 与 Linux 目标有配置但从未在此构建或运行。
 - **没有签名安装包、没有自动更新、没有商业化打包。** 本地存在 Windows 便携构建（未签名），但**不附在这次预告里**；今天支持的运行方式是源码启动（`start.bat` / `pnpm dev` / `pnpm desktop`）。打包、签名、商业化是有意暂停的。
 - **桌面系统通知横幅**：IPC 与 mock-Electron 测试通过；真实系统横幅尚未在本机肉眼验证（它在真机核查清单之后才加入）。
-- **CI 尚未运行过**：`.github/workflows/ci.yml` 已提交；第一次推送会触发它的首次运行。如果它发现问题，我们会公开修复。
+- **CI**：GitHub Actions 现在每次推送都会跑完整流水线（`verify` · `e2e` · `accessibility (axe, 18 routes)` · `secret scanning`）。首次运行只发现了 allowlist 误报（cron 预设与已披露的开发签名密钥）以及 accessibility 任务缺少 Playwright 前置依赖；两者都已在公开提交中修复，第 3 次运行四个任务全部 **success**（[Actions](https://github.com/jiangyilun666/omni/actions)）。带真实凭据的在线验证仍待进行。
 - **模型签名密钥**：`tools/model-signing-key.pem` 里的私钥是**为测试提交的开发/测试密钥**，不是发布信任根。正式密钥管理属于暂停中的签名工作；请不要把它的签名当作发布级信任。
 - **Gmail 真实 OAuth、微信自动发送、云端模型入口**没有实现——这是明确的产品决定/边界，不是疏忽。见第 7 节。
 - **不是生产就绪**：alpha、小团队、没有 SLA、没有安全团队值守、没有漏洞赏金。安全问题尽量处理（见 `SECURITY.md`）。
@@ -191,7 +191,7 @@ start.bat            # Windows 一键启动（desktop / web / prod / check）
 **现在 → 正式发布（眼前的打磨）**
 
 - 完成剩余路线图项，修掉预告反馈暴露的每一个缺陷；每次改动保持测试/文档/可访问性/路由全绿。
-- GitHub Actions 上首次 CI 运行；维护者拿到凭据后做真实在线验证（真实 GitHub/Gitea/Notion/OneBot + 真实模型端点）并公开结果。
+- 维护者拿到凭据后做真实在线验证（真实 GitHub/Gitea/Notion/OneBot + 真实模型端点）并公开结果。
 - 文档一致性检查与发布门槛（`docs/RELEASE-GATES.md`）；在门槛通过前，`1.0.0-alpha.1` 就是预告基线。
 
 **近期路线图（按优先级）**

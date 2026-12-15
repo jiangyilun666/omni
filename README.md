@@ -138,7 +138,7 @@ The comparison below is **category positioning, not benchmark results**. We do n
 - **Real-hardware check**: Electron real-binary checklist — **16 PASS / 0 FAIL / 4 NOT-VERIFIABLE-HERE** on Windows 11, Electron 33.4.11, 125% scaling, plus 36 mock-Electron branch tests. The 4 N/V rows are host limits (physical keypress, multi-display, autostart registry write, OS notification display).
 - **Runtime quality gates**: axe-core over 18 routes — **0 violations**; 18 routes — **0 console errors**; tests — **849 pass / 5 skipped**.
 
-We are calling this a **preview** because the product is real but not finished: polish, remaining roadmap work, live-endpoint verification with your real credentials, CI first run, and — when we unfreeze it — signing and packaging.
+We are calling this a **preview** because the product is real but not finished: polish, remaining roadmap work, live-endpoint verification with your real credentials, and — when we unfreeze it — signing and packaging.
 
 ---
 
@@ -165,7 +165,7 @@ We will not ask you to “100% trust us”. We ask you to check.
 - **Electron was verified on one host only**: Windows 11, Electron 33.4.11, single 1920×1080 display at 125%. macOS and Linux targets are configured but never built or run here.
 - **No signed installer; no auto-update; no commercial packaging.** The portable Windows build exists locally (unsigned) and is not attached to this preview; source run is the supported path today. Packaging/signing/commercialisation are deliberately paused.
 - **Desktop OS notification banners**: the IPC + mock-Electron tests pass; a real banner was not visually verified on this host (it was added after the real-binary checklist).
-- **CI has not executed yet**: `.github/workflows/ci.yml` is committed; the first push triggers its first run. If it finds anything, we will fix it publicly.
+- **CI**: GitHub Actions now runs the full pipeline on every push (`verify` · `e2e` · `accessibility (axe, 18 routes)` · `secret scanning`). The first run found only allowlist false positives (cron presets and the documented development signing key) and a missing Playwright prerequisite in the accessibility job; both were fixed in public commits and run #3 is **success** on all four jobs ([Actions](https://github.com/jiangyilun666/omni/actions)). Live-credentialed verification runs still remain.
 - **Model signing key**: the private key in `tools/model-signing-key.pem` is a **development/test key committed for tests**, not a release trust root. Production key management belongs to the paused signing work; do not treat signatures it produces as release-grade trust.
 - **Gmail real OAuth, WeChat auto-send, cloud-model entry** are not implemented — by explicit product decision/scope, not by accident. See §7.
 - **Not production-ready**: alpha, small team, no SLA, no security team/on-call, no bug bounty. Security reports are handled best-effort (see `SECURITY.md`).
@@ -191,7 +191,7 @@ Where to look: `docs/ROADMAP-STATUS.md` (what is done — with evidence next to 
 **Now → formal release (the polish immediately ahead)**
 
 - Finish the 849→green-plus roadmap items and fix every defect the preview reports expose; keep tests/docs/a11y/routes green on every change.
-- First CI run on GitHub Actions; live-credentialed verification runs (real GitHub/Gitea/Notion/OneBot + real model endpoint) once the maintainers have credentials — results will be published.
+- Live-credentialed verification runs (real GitHub/Gitea/Notion/OneBot + real model endpoint) once the maintainers have credentials — results will be published.
 - Documentation consistency pass and release gates (`docs/RELEASE-GATES.md`); the `1.0.0-alpha.1` line becomes the preview baseline until the gates pass.
 
 **Near-term roadmap (in priority order)**

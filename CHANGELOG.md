@@ -395,8 +395,13 @@ Stated plainly, because a trust-first product's credibility depends on it.
 - **No signed installer exists.** No code-signing certificates are available here;
   `electron-builder.yml` carries the signing/notarisation hooks but no signed
   build, and `publish: null` means no update feed.
-- **CI has not executed.** The workflow is written but this workspace has no git
-  remote or runner; the first push is its first run.
+- **CI first ran on the first push; the fixes are public.** Runs #1–#2 were red for
+  three reasons only: gitleaks flagged two cron-preset expressions in
+  `src/core/engine/cron.ts` and the deliberately public development signing key;
+  the accessibility job lacked a Playwright install. Both were fixed in public
+  commits (`42baa59`, `9e3597a`); run #3 is green on all four jobs (`verify`,
+  `e2e`, `accessibility`, `secret scanning`). Live-credentialed e2e runs remain
+  unexecuted (see above).
 - **Automated accessibility audit done, manual assistive-tech testing not done.**
   `pnpm a11y` (axe-core, WCAG 2.1 A/AA) over the 18 production routes reports
   **0 violations** (the first pass found 40 issues in 3 rules, all fixed). This is a
