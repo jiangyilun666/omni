@@ -210,7 +210,16 @@ start.bat            # Windows 一键启动（desktop / web / prod / check）
 
 ---
 
-## 8. 参与这个 Preview
+## 8. 开源兄弟项目——从 Omni 中提取的新技术
+
+Omni 信任栈里的两个部分，现在已经作为独立、零依赖的开源项目发布——任何 Agent 运行时都能用，不限于 Omni：
+
+- **[omni-trust](https://github.com/jiangyilun666/omni-trust)** —— Trust OS 内核：一个固定顺序的策略网关（急停 → 红线 → 连接 → 出口 → 权限 → 自动批准规则 → 风险）、封闭风险目录（未知动作默认拒绝）、绝不可能覆盖高风险/不可逆/外发/发送动作的结构化自动批准规则、八条红线、两类 SSRF URL 策略、词法路径守卫、写入前脱敏的只追加哈希链审计、AES-256-GCM 保险库。11 个测试用例 / 119 条断言调用，零依赖，Apache-2.0。
+- **[omni-model-sign](https://github.com/jiangyilun666/omni-model-sign)** —— 本地 AI 模型文件的来源签名：对 `omni-model-v1:<sha256>` 做 ECDSA P-256/SHA-256，提供 sign / verify / keygen 命令行与库。4 个测试用例，零依赖，Apache-2.0。
+
+两者都能在 Node ≥ 22.18 / 24 上原生运行 TypeScript 源码（`node --test`），并且提取自守护 Omni 生产动作与本地模型信任边界的同一套代码。它们同样是预览（`0.1.x`），各自带有诚实的边界说明。
+
+## 9. 参与这个 Preview
 
 - ⭐ **Star / Watch** 仓库，跟到正式发布。
 - 🐞 **开 issue**：写清你试了什么、期望什么、实际发生什么（截图/日志更好）。可复现的缺陷会直接决定优先级。
