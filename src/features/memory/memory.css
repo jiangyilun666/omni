@@ -1,0 +1,302 @@
+/* ==========================================================================
+   Shared memory (§6.8) — partitions, tag cloud, freshness filters, cards.
+   ========================================================================== */
+
+.mem-layout {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+}
+
+.mem-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  min-width: 0;
+}
+
+.mem-sidebar__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.mem-sidebar__title {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.mem-partition-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mem-partition {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: 6px var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mem-partition:hover {
+  background: var(--surface-2);
+}
+
+.mem-partition:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.mem-partition--active {
+  background: var(--accent-weak);
+  border-color: transparent;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.mem-count {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.mem-tagcloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.mem-tagcloud__count {
+  margin-left: 4px;
+  color: var(--text-3);
+  font-size: var(--fs-tag);
+}
+
+.mem-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.mem-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+/* ----- cards ----- */
+
+.mem-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+
+.mem-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.mem-card--poison {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.mem-card--expired {
+  background: var(--surface-2);
+}
+
+.mem-card--expired .mem-card__content {
+  color: var(--text-3);
+}
+
+.mem-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.mem-card__content {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.mem-card__source {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mem-card__meters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mem-meter {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.mem-meter__label {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  flex: none;
+}
+
+.mem-fresh {
+  position: relative;
+  flex: 1;
+  min-width: 48px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.mem-fresh--wide {
+  flex: 0 0 220px;
+  max-width: 50%;
+}
+
+.mem-fresh__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+
+.mem-fresh__fill--fresh {
+  background: var(--success);
+}
+
+.mem-fresh__fill--aging {
+  background: var(--warn);
+}
+
+.mem-fresh__fill--stale {
+  background: var(--danger);
+}
+
+.mem-card__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  color: var(--text-3);
+}
+
+.mem-card__stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mem-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mem-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-tag);
+}
+
+.mem-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: auto;
+}
+
+/* ----- detail ----- */
+
+.mem-detail__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.mem-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.mem-section__title {
+  margin: 0;
+  font-size: var(--fs-h3);
+  font-weight: 600;
+}
+
+.mem-detail__text {
+  margin: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  overflow-wrap: anywhere;
+}
+
+.mem-detail__meter-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 1120px) {
+  .mem-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mem-sidebar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 600px) {
+  .mem-fresh--wide {
+    flex: 1;
+    max-width: none;
+  }
+}

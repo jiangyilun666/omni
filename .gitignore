@@ -1,0 +1,35 @@
+# Dependencies and build output
+node_modules/
+dist/
+release/
+
+# Local scratch space: Electron verification evidence, QA logs, throwaway scripts.
+# Everything a maintainer generates while running the tools lives here and must
+# never be committed.
+tmp/
+tmp/electron-verification.json
+
+# Tool output that is regenerated rather than reviewed
+docs/shots/*.tmp
+
+# Local overrides and OS noise
+*.local
+.DS_Store
+
+# Throwaway harness scripts written next to the tools
+__*.mjs
+
+# Motion evidence is generated on demand (tools/motion-capture.cjs). The README in
+# docs/shots/motion is tracked; the frames and contact sheets are not.
+docs/shots/motion/**/*.png
+docs/shots/motion/*.png
+docs/shots/motion/**/samples.json
+
+# Local runtimes and preview scratch (never committed)
+electron/electron-win/
+.electron-dist/
+tmp-probe*/
+tmp-profile/
+debug.log
+docs/a11y/
+**/__pycache__/

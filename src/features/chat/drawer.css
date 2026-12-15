@@ -1,0 +1,112 @@
+/* In-conversation drawer: a sheet next to the chat, not a page change. */
+
+.chat-drawer-layer {
+  position: fixed;
+  inset: 0;
+  /* BELOW the modal layer (1200): a wizard opened from a page inside the drawer (connect
+     service, reject reason, skill detail…) must render on top and stay clickable. Putting
+     the drawer above modals made those dialogs appear underneath and unreachable. */
+  z-index: 1150;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.chat-drawer__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.16);
+  animation: chat-drawer-fade 180ms ease-out;
+}
+
+.chat-drawer {
+  position: relative;
+  width: min(560px, 100%);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  animation: chat-drawer-in 240ms var(--ease-out);
+}
+
+.chat-drawer__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.chat-drawer__headicon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-xs);
+  background: var(--accent-weak);
+  color: var(--accent-ink);
+  flex: none;
+}
+
+.chat-drawer__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-drawer__close {
+  flex: none;
+}
+
+.chat-drawer__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 14px 20px;
+}
+
+.chat-drawer__body .page {
+  padding: 14px 0 24px;
+  height: auto;
+  overflow: visible;
+}
+
+.settings-embedded {
+  padding-top: 8px;
+}
+
+@keyframes chat-drawer-in {
+  from {
+    opacity: 0.6;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes chat-drawer-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-drawer,
+  .chat-drawer__scrim {
+    animation: none;
+  }
+}

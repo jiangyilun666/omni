@@ -1,0 +1,61 @@
+{
+  "name": "omni",
+  "productName": "Omni",
+  "private": false,
+  "version": "1.0.0-alpha.1",
+  "license": "Apache-2.0",
+  "type": "module",
+  "description": "Omni - self-hosted trustworthy digital employee platform (desktop)",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@12.11.2",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jiangyilun666/omni.git"
+  },
+  "scripts": {
+    "dev": "vite --port 4726 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 4727 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "desktop": "electron --no-sandbox electron/main.cjs",
+    "verify": "npm run typecheck && npm run test && npm run check:docs && npm run check:machines && npm run build",
+    "desktop:build": "vite build && electron-builder --config electron-builder.yml",
+    "gen:machines": "node tools/gen-machines.mjs",
+    "check:machines": "node tools/gen-machines.mjs --check",
+    "normalize:docs": "node tools/normalize-docs.mjs",
+    "check:docs": "node tools/normalize-docs.mjs --check",
+    "test:e2e:model": "vitest run tests/e2e-model.test.ts --reporter=basic",
+    "test:e2e:github": "vitest run tests/e2e-github.test.ts --reporter=basic",
+    "test:e2e": "vitest run tests/e2e-model.test.ts tests/e2e-github.test.ts --reporter=basic",
+    "test:e2e:mock": "vitest run tests/e2e-mock.test.ts --reporter=basic",
+    "motion:capture": "node tools/motion-capture.cjs --scenario all",
+    "a11y": "node tools/a11y.cjs",
+    "a11y:gate": "node tools/a11y.cjs --block"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "axe-core": "^4.14.1",
+    "electron": "33.4.11",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.7.0",
+    "vite": "^7.0.0",
+    "vitest": "^3.0.0"
+  },
+  "main": "electron/main.cjs",
+  "bugs": {
+    "url": "https://github.com/jiangyilun666/omni/issues"
+  },
+  "homepage": "https://github.com/jiangyilun666/omni#readme"
+}

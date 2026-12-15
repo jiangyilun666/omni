@@ -1,0 +1,53 @@
+# Secret scanning for Omni (gitleaks).
+#
+# Default rules only: this file adds no custom rule, because the default set
+# already covers GitHub tokens, cloud keys and generic API keys. It exists for
+# one reason: this repository deliberately contains token-shaped *fixtures* that
+# prove masking and scrubbing work, and those must not fail the scanner (while a
+# real secret pasted into the same file still must).
+#
+# Run locally with:  gitleaks detect --config .gitleaks.toml --no-banner
+# In CI:             the `gitleaks` job in .github/workflows/ci.yml
+#
+# An allowlist entry matches only when every field matches, so each entry below
+# is scoped to one path *and* to the exact fixture strings in it.
+title = "Omni secret scanning"
+
+[extend]
+useDefault = true
+
+# 1) The test suite's deliberate fixtures. These strings are asserted about:
+#    "the token must never appear in a URL, a body, an error or an audit record".
+#    They are not credentials and cannot authenticate anywhere.
+[[allowlists]]
+description = "Token-shaped fixtures under tests/ that prove masking and scrubbing"
+paths = ['''^tests/''']
+regexes = [
+  '''ghp_placeholder_should_be_masked''',
+  '''ghp_realtoken_value''',
+  '''ghp_secret_should_never_persist''',
+  '''ghp_super_secret_token''',
+  '''ghp_abcdefghijklmnopqrstuvwx''',
+  '''ghp_abcdefghijklmnop''',
+  '''ghp_test_token_do_not_leak_1234567890''',
+  '''ghp_e2e_mock_token_only''',
+  '''ghp_xxx''',
+  '''sk-mock-0123456789abcdef0123456789abcdef''',
+  '''sk-e2e-mock-key-for-tests-only''',
+  '''sk-test-value-123''',
+  '''sk-real-secret-123''',
+  '''sk-desktop-123''',
+]
+
+# 2) The Electron verification harness seals and re-opens this literal through the
+#    real safeStorage bridge to prove the plaintext is not on disk. It appears in
+#    the script and in the recorded verdict in the verification report.
+[[allowlists]]
+description = "safeStorage round-trip fixture in the Electron verification harness/report"
+paths = ['''^tools/electron-verify\.cjs$''', '''^docs/ELECTRON-VERIFICATION\.md$''']
+regexes = ['''omni-verify-secret''']
+
+# 3) This configuration file itself lists the fixtures above by name.
+[[allowlists]]
+description = "The allowlist file necessarily contains the fixture strings it allowlists"
+paths = ['''^\.gitleaks\.toml$''']

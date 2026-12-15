@@ -1,0 +1,335 @@
+/* ==========================================================================
+   Approvals centre — co-located styles.
+   Colour and spacing come from src/design/tokens.css only (§5.2, §5.4).
+   ========================================================================== */
+
+/* --------------------------------------------------------------- toolbar */
+
+.appr-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-3);
+}
+
+.appr-toolbar__count {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----------------------------------------------------------- batch bar */
+
+.appr-batch {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  margin-bottom: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-btn);
+  background: var(--surface-2);
+}
+
+.appr-batch__note {
+  margin: calc(-1 * var(--sp-2)) 0 var(--sp-3);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--danger-fg);
+  max-width: 74ch;
+}
+
+/* ----------------------------------------------------------------- list */
+
+.appr-col {
+  min-width: 0;
+}
+
+.appr-list {
+  gap: var(--sp-1);
+}
+
+.appr-row {
+  align-items: flex-start;
+  padding: 10px 10px 10px 8px;
+  gap: var(--sp-2);
+  border-radius: var(--r-card);
+}
+
+.appr-row--pinned {
+  background: var(--surface-2);
+}
+
+.appr-row .risk__bar {
+  height: 30px;
+  margin-top: 2px;
+}
+
+.appr-row .checkbox {
+  /* Enlarge the hit area without moving the 16px box (§5.5 tap targets). */
+  padding: 4px;
+  margin: -4px 0;
+}
+
+.appr-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--r-xs);
+}
+
+.appr-row__main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.appr-row__who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  min-width: 0;
+}
+
+.appr-row__title {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  line-height: var(--lh-tight);
+}
+
+.appr-row__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  font-size: var(--fs-tag);
+  color: var(--text-3);
+}
+
+.appr-row__pin {
+  display: inline-flex;
+  color: var(--warn-fg);
+}
+
+.appr-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-tag);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.appr-countdown--urgent {
+  color: var(--danger-fg);
+  font-weight: 500;
+}
+
+/* --------------------------------------------------------------- detail */
+
+.appr-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.appr-detail__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.appr-detail__title {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.appr-detail__who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--sp-2);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  min-width: 0;
+}
+
+.appr-tags {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.appr-subhead {
+  margin: 0;
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.appr-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.appr-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  /* The decision must never be below the fold on the most safety-critical
+     screen: pin the bar to the bottom of the scroll viewport. */
+  position: sticky;
+  bottom: -1px;
+  z-index: 3;
+  padding: var(--sp-3) 0;
+  margin-bottom: calc(-1 * var(--sp-3));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.appr-actions__note {
+  margin: 0;
+  max-width: 70ch;
+}
+
+.appr-allowed {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+}
+
+/* --------------------------------------------------------------- tables */
+
+.appr-tablewrap {
+  overflow-x: auto;
+  padding: var(--sp-3);
+}
+
+.appr-tablewrap .table td {
+  vertical-align: top;
+}
+
+/* --------------------------------------------------------------- wizard */
+
+.appr-wizard__steps {
+  display: flex;
+  gap: 4px;
+  margin-bottom: var(--sp-4);
+}
+
+.appr-wizard__step {
+  height: 3px;
+  flex: 1;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.appr-wizard__step--done {
+  background: var(--accent);
+}
+
+.appr-param-row {
+  display: grid;
+  grid-template-columns: minmax(0, 150px) minmax(0, 1fr) auto;
+  gap: var(--sp-2);
+  align-items: start;
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.appr-param-row__values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.appr-value-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.appr-value-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 2px 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text);
+  max-width: 100%;
+}
+
+.appr-value-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.appr-value-chip__remove:hover {
+  color: var(--danger-fg);
+  background: var(--surface-3);
+}
+
+.appr-value-chip__remove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.appr-errorlist {
+  margin: 0;
+  padding-left: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* --------------------------------------------------- narrow viewports */
+
+@media (max-width: 1180px) {
+  .appr-detail .kv {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+
+  .appr-param-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .appr-param-row > .field:first-child {
+    grid-column: 1 / -1;
+  }
+}

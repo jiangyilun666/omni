@@ -1,0 +1,21 @@
+import { useEffect, useState } from 'react';
+
+export type LoadPhase = 'loading' | 'ready' | 'error';
+
+/** Loading + error states for the memory surface (§9.3). */
+export function usePageLoad(validate: () => boolean, delayMs = 240) {
+  const [phase, setPhase] = useState<LoadPhase>(typeof window === 'undefined' ? 'ready' : 'loading');
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    setPhase('loading');
+    const timer = window.setTimeout(() => {
+      setPhase(validate() ? 'ready' : 'error');
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+    // `validate` reads the latest store snapshot when the timer fires.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt, delayMs]);
+
+  return { phase, retry: () => setAttempt((value) => value + 1) };
+}

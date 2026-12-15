@@ -1,0 +1,624 @@
+/*
+   Motion layer.
+
+   The rule for this product: animation exists to remove uncertainty, not to decorate.
+   Every effect below answers one of four questions — "what is it doing", "how far has it
+   got", "why did it stop", "can I take it back" — and every one of them degrades to a
+   static state under `prefers-reduced-motion`.
+
+   Constraints honoured here:
+   - nothing animates `box-shadow` (it repaints); only `transform`, `opacity`, `clip-path`
+     and `stroke-dashoffset` are animated;
+   - no effect exceeds 300ms except the splash (800ms) and the rollback reversal;
+   - red is reserved for the emergency stop and red-line actions.
+*/
+
+/* ------------------------------------------------------------------ keyframes */
+
+@keyframes omni-splash-fly {
+  from {
+    transform: translateX(-200px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes omni-splash-settle {
+  0% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(2px);
+  }
+  60% {
+    transform: translateX(-1px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+@keyframes omni-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes omni-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes omni-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Step 1 — a running step's ring while it works. */
+@keyframes omni-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Step 2 — the tool call "heartbeat": three dots, 400ms apart, breathing. */
+@keyframes omni-heartbeat {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Step 3 — the plan settles: one pass of colour on the card edge, done with an overlay's
+   opacity because animating box-shadow repaints the card on every frame. */
+@keyframes omni-settle {
+  0% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Step 3 — failure: a 2px physical jolt, not a shake. */
+@keyframes omni-nudge {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  45% {
+    transform: translateX(-2px);
+  }
+}
+
+/* Approval 4 — the bookmark bar grows out of the footer button. */
+@keyframes omni-bookmark {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Approval 4 — the sidebar badge rolls a new count in. */
+@keyframes omni-badge-roll {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(1.3);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Emergency stop 6 — the freeze wave expands from the centre of the run area. */
+@keyframes omni-freeze {
+  from {
+    opacity: 0;
+    clip-path: circle(0% at 50% 40%);
+  }
+  to {
+    opacity: 1;
+    clip-path: circle(140% at 50% 40%);
+  }
+}
+
+/* Emergency stop 6 — the caution line sweeps the window top. */
+@keyframes omni-sweep {
+  from {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  to {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+}
+
+/* Rollback 7 — a step un-executes. The order is the point: the *last* step rewinds
+   first, so the sequence reads as a rewind rather than a fade. */
+@keyframes omni-step-rewind {
+  from {
+    opacity: 1;
+    background: var(--surface-2);
+  }
+  to {
+    opacity: 0.4;
+    background: transparent;
+  }
+}
+
+/* Thinking 8 — the model is *generating*: one dot sweeps the track.
+   Deliberately not three breathing dots: the tool heartbeat already means "waiting on
+   something external", and two identical "busy" signals teach the user nothing. */
+@keyframes omni-scan {
+  0% {
+    transform: translateX(0);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateX(14px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 0.35;
+  }
+}
+
+/* Thinking 8 — the avatar's halo breathes. */
+@keyframes omni-halo {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.35);
+  }
+}
+
+/* Message 9 — user messages "hand off" to the right. */
+@keyframes omni-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Message 9 — the assistant's answer arrives from the left. */
+@keyframes omni-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Navigation 10 — the new page gives way from the right. */
+@keyframes omni-page-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Splash 七 — the mark's ring is drawn, then everything leaves together. */
+@keyframes omni-splash-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes omni-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+/* ------------------------------------------------------------------ execution */
+
+/* A running step lifts out of the list so the eye can follow the chain downward. */
+.plan__step[data-state='running'] {
+  background: var(--surface-2);
+  animation: omni-fade-in 200ms var(--ease-out);
+}
+
+.plan__step[data-state='running'] .plan__num {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.plan__step[data-state='running'] .plan__num svg {
+  animation: omni-spin 900ms linear infinite;
+}
+
+.plan__step[data-state='done'] .plan__num svg {
+  transform-origin: center;
+  animation: omni-check-pop 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes omni-check-pop {
+  from {
+    transform: scale(0.8);
+    opacity: 0.4;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* The tool call's heartbeat: only while the step is actually running. */
+.tool-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 3px;
+  /* The accent means "work in progress" everywhere else in the product; reusing it here
+     keeps red reserved for the emergency stop. */
+  color: var(--accent);
+}
+
+.tool-live i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: omni-heartbeat 1.2s ease-in-out infinite;
+}
+
+.tool-live i:nth-child(2) {
+  animation-delay: 400ms;
+}
+
+.tool-live i:nth-child(3) {
+  animation-delay: 800ms;
+}
+
+/* The whole plan settles when every step reaches a terminal state. */
+.plan {
+  position: relative;
+}
+
+.plan[data-outcome='succeeded']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--success);
+  pointer-events: none;
+  animation: omni-settle 300ms var(--ease-out) 1;
+  opacity: 0;
+}
+
+.plan[data-outcome='failed'] {
+  animation: omni-nudge 60ms ease-in-out 1;
+}
+
+.plan__foot[data-invite='true'] > .btn--primary {
+  position: relative;
+  padding-left: 18px;
+}
+
+.plan__foot[data-invite='true'] > .btn--primary::before {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform-origin: top;
+  animation: omni-bookmark 250ms var(--ease-out);
+}
+
+/* ------------------------------------------------------------------ emergency */
+
+.estop-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 40%,
+    color-mix(in srgb, var(--surface-3) 78%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 92%, transparent) 75%
+  );
+  animation: omni-freeze 250ms var(--ease-out);
+  z-index: 3;
+}
+
+.estop-line {
+  position: absolute;
+  top: var(--titlebar-h);
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--danger-solid);
+  transform-origin: left;
+  animation: omni-sweep 300ms var(--ease-out);
+  z-index: 4;
+}
+
+/* While stopped, controls keep their layout but lose their affordance. */
+.app[data-estop='true'] .btn:not(:disabled),
+.app[data-estop='true'] .nav__item {
+  filter: saturate(0.55);
+}
+
+/* --------------------------------------------------------------------- badges */
+
+.nav__badge--roll {
+  animation: omni-badge-roll 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ------------------------------------------------------------------ dialogue */
+
+.plan[data-rewinding='true'] .plan__step {
+  animation: omni-step-rewind 150ms var(--ease-out) backwards;
+  /* Last step first: index counts down, so the delay counts up. */
+  animation-delay: calc((var(--step-total) - 1 - var(--rewind-index)) * 80ms);
+}
+
+.msg--user {
+  animation: omni-in-right 180ms var(--ease-out);
+}
+
+.msg--agent {
+  animation: omni-in-left 200ms var(--ease-out);
+}
+
+.thinking-scan {
+  position: relative;
+  display: inline-block;
+  width: 22px;
+  height: 4px;
+}
+
+.thinking-scan::before,
+.thinking-scan::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 6px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--text-3);
+}
+
+.thinking-scan::before {
+  left: 0;
+  opacity: 0.35;
+}
+
+.thinking-scan::after {
+  animation: omni-scan 1.4s ease-in-out infinite;
+  left: 0;
+}
+
+.msg--agent .avatar-halo {
+  position: relative;
+}
+
+.msg--agent .avatar-halo::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1px solid var(--accent);
+  opacity: 0;
+  animation: omni-halo 2s ease-in-out infinite;
+}
+
+/* ------------------------------------------------------------------- surface */
+
+.page-enter {
+  animation: omni-page-in 180ms var(--ease-out);
+  /* The wrapper exists for the transition, but it must not break the pages that size
+     themselves with `height: 100%` (the chat column relies on it). */
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  /* No `overflow: hidden` here: it made every page that does not own a scroller
+     (credentials, memory) unable to scroll at all. The page itself scrolls. */
+  min-height: 0;
+}
+
+.page-enter > * {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ------------------------------------------------------------------- splash */
+
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 20px;
+  background: var(--bg);
+  color: var(--text);
+  transition: opacity 200ms ease-out;
+}
+
+.splash--leave {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash__mark {
+  width: 48px;
+  height: 48px;
+  color: var(--text);
+}
+
+.splash__stage {
+  animation:
+    omni-splash-fly 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards,
+    omni-splash-settle 200ms 200ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.splash__mark .ring {
+  stroke-dasharray: 113.1;
+  stroke-dashoffset: 113.1;
+  animation: omni-draw 400ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+.splash__mark .core {
+  opacity: 0;
+  animation: omni-fade-in 150ms cubic-bezier(0.16, 1, 0.3, 1) 200ms forwards;
+}
+
+.splash__mark .sat {
+  opacity: 0;
+  animation: omni-fade-in 80ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.splash__mark .s1 {
+  animation-delay: 400ms;
+}
+
+.splash__mark .s2 {
+  animation-delay: 440ms;
+}
+
+.splash__mark .s3 {
+  animation-delay: 480ms;
+}
+
+.splash__wordmark {
+  font: 600 30px/1 var(--font-sans);
+  letter-spacing: -0.02em;
+  opacity: 0;
+  transform: translateY(6px);
+  animation: omni-fade-up 160ms cubic-bezier(0.16, 1, 0.3, 1) 440ms forwards;
+}
+
+.splash__bar {
+  width: 120px;
+  height: 1px;
+  background: color-mix(in srgb, var(--text-3) 40%, transparent);
+  overflow: hidden;
+}
+
+.splash__bar::after {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: var(--text-3);
+  animation: omni-indeterminate 1.2s ease-in-out infinite;
+}
+
+/* Handover: the shell arrives in layers once the splash is gone. */
+.shell-in .sidebar {
+  animation: omni-fade-in 180ms var(--ease-out);
+}
+
+.shell-in .app__main {
+  animation: omni-page-in 200ms var(--ease-out) 60ms backwards;
+}
+
+.shell-in .composer {
+  animation: omni-fade-up 200ms var(--ease-out) 120ms backwards;
+}
+
+/* --------------------------------------------------------------- reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  /* Everything still *changes state*, nothing travels. */
+  .plan__step,
+  .plan__step .plan__num svg,
+  .tool-live i,
+  .thinking-scan::after,
+  .msg--user,
+  .msg--agent,
+  .page-enter,
+  .plan,
+  .nav__badge--roll,
+  .estop-veil,
+  .estop-line,
+  .splash__stage,
+  .splash__mark .ring,
+  .splash__mark .core,
+  .splash__mark .sat,
+  .splash__wordmark,
+  .shell-in .sidebar,
+  .shell-in .app__main,
+  .shell-in .composer {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  .tool-live,
+  .thinking-scan::after {
+    opacity: 1;
+  }
+
+  .plan[data-rewinding='true'] .plan__step {
+    opacity: 0.6;
+    background: transparent;
+  }
+
+  .estop-veil {
+    clip-path: none !important;
+    background: color-mix(in srgb, var(--surface-3) 70%, transparent);
+  }
+
+  .plan__foot[data-invite='true'] > .btn--primary::before {
+    animation: none;
+  }
+
+  .msg--agent .avatar-halo::after,
+  .plan[data-outcome='succeeded']::after,
+  .splash__bar::after {
+    animation: none;
+  }
+
+  .splash__bar::after {
+    /* A still bar reads as "in progress" without motion. */
+    width: 100%;
+    transform: none;
+  }
+}

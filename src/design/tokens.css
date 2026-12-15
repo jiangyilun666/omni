@@ -1,0 +1,228 @@
+/* ==========================================================================
+   Omni Design Tokens — single source of truth for colour, type, space, motion
+   Spec: §5.2 (colour, WCAG AA), §5.3 (type), §5.4 (space/radius/shadow), §5.7
+   ========================================================================== */
+
+:root {
+  /* ---- Surface & text (light, warm neutral) ---- */
+  --bg: #fafaf9;
+  --surface: #ffffff;
+  --surface-2: #f4f4f3;
+  --surface-3: #eeeeec;
+  --surface-inverse: #1a1a19;
+
+  --text: #1a1a19;
+  --text-2: #5c5c59;
+  --text-3: #6b6b66;
+  --text-inverse: #ffffff;
+  /* Text on a saturated solid (danger button, capsule badge): identical in both themes. */
+  --on-solid: #ffffff;
+  /* Link colour used on an inverse (dark toast / light tooltip) surface. */
+  --on-inverse-action: #9dc0ff;
+
+  --border: #e8e8e5;
+  --border-strong: #d8d8d4;
+
+  /* ---- Accent (overridable at runtime; contrast validated before apply) ---- */
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-active: #1e40af;
+  --accent-fg: #ffffff;
+  --accent-weak: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-weaker: color-mix(in srgb, var(--accent) 6%, transparent);
+  --accent-ring: color-mix(in srgb, var(--accent) 24%, transparent);
+  /* Ink colours for text sitting on a *tinted* background: the base hue reads fine on
+     white but fails AA on its own 10–12% tint (axe caught 8 nodes of exactly this). */
+  --accent-ink: #1d4ed8;
+  --warn-ink: #92400e;
+  --success-ink: #166534;
+  --danger-ink: #991b1b;
+
+  /* ---- Semantic states (never carry small text alone; icons + text always) ---- */
+  --success: #15803d;
+  --success-fg: #15803d;
+  --success-bg: color-mix(in srgb, #15803d 12%, transparent);
+  --warn: #b45309;
+  --warn-fg: #b45309;
+  --warn-bg: color-mix(in srgb, #b45309 12%, transparent);
+  --danger: #b91c1c;
+  --danger-fg: #b91c1c;
+  --danger-bg: color-mix(in srgb, #b91c1c 12%, transparent);
+  --danger-solid: #b91c1c;
+  --danger-solid-hover: #991b1b;
+
+  /* ---- Risk ladder: bars/dots/icons use --risk-*, labels use *-fg ---- */
+  --risk-low: #15803d;
+  /* On the 12% tinted background #15803d measured just under 4.5:1; the ink accent passes. */
+  --risk-low-fg: #166534;
+  --risk-low-bg: color-mix(in srgb, #15803d 12%, transparent);
+  --risk-mid: #b45309;
+  --risk-mid-fg: #b45309;
+  --risk-mid-bg: color-mix(in srgb, #b45309 12%, transparent);
+  --risk-high: #b91c1c;
+  --risk-high-fg: #b91c1c;
+  --risk-high-bg: color-mix(in srgb, #b91c1c 12%, transparent);
+
+  /* ---- Status dot hues (operational state of agents) ---- */
+  --dot-idle: #a8a8a3;
+  --dot-working: #2563eb;
+  --dot-duty: #0f766e;
+  --dot-error: #b91c1c;
+  --dot-offline: #c4c4bf;
+
+  /* ---- Elevation: soft, low contrast, never coloured glow (§5.4) ---- */
+  --shadow-xs: 0 1px 2px rgb(26 26 25 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(26 26 25 / 0.05), 0 1px 3px rgb(26 26 25 / 0.04);
+  --shadow-md: 0 2px 4px rgb(26 26 25 / 0.04), 0 6px 16px rgb(26 26 25 / 0.06);
+  --shadow-lg: 0 8px 28px rgb(26 26 25 / 0.1), 0 2px 6px rgb(26 26 25 / 0.05);
+  --shadow-pop: 0 12px 40px rgb(26 26 25 / 0.14), 0 2px 8px rgb(26 26 25 / 0.06);
+
+  /* Layered elevation: a hairline of light on top plus a soft ambient shadow is what
+     separates a "flat card" from a surface that reads as a physical panel. */
+  --elev-1: 0 1px 1px rgb(26 26 25 / 0.03), 0 1px 3px rgb(26 26 25 / 0.04);
+  --elev-2: 0 1px 2px rgb(26 26 25 / 0.04), 0 4px 10px rgb(26 26 25 / 0.05), 0 12px 28px rgb(26 26 25 / 0.04);
+  --elev-3: 0 2px 4px rgb(26 26 25 / 0.05), 0 10px 24px rgb(26 26 25 / 0.08), 0 24px 56px rgb(26 26 25 / 0.08);
+  --hairline-top: inset 0 1px 0 rgb(255 255 255 / 0.9);
+  --hairline-top-dark: inset 0 1px 0 rgb(255 255 255 / 0.04);
+
+  /* One focus ring for the whole product; never re-declared per component. */
+  --focus-ring: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-ring);
+
+  /* ---- Optical typography ---- */
+  --tracking-tight: -0.012em;
+  --tracking-snug: -0.006em;
+  --tracking-wide: 0.01em;
+
+  /* ---- Radius (§5.4) ---- */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-btn: 10px;
+  --r-card: 12px;
+  --r-panel: 14px;
+  --r-input: 16px;
+  --r-pill: 999px;
+
+  /* ---- Space: 4px base (§5.4) ---- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+  --sp-16: 64px;
+
+  /* ---- Type (§5.3) — scaled by --font-scale for the a11y font-size setting ---- */
+  --font-scale: 1;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --fs-display: calc(30px * var(--font-scale));
+  --fs-h1: calc(24px * var(--font-scale));
+  --fs-h2: calc(20px * var(--font-scale));
+  --fs-h3: calc(15px * var(--font-scale));
+  --fs-body: calc(14px * var(--font-scale));
+  --fs-compose: calc(15px * var(--font-scale));
+  --fs-sm: calc(13px * var(--font-scale));
+  --fs-xs: calc(12px * var(--font-scale));
+  --fs-tag: calc(11px * var(--font-scale));
+  --lh-tight: 1.3;
+  /* Reading comfort over density: 1.6 on 14px is the point where long paragraphs stop
+     feeling cramped on a desktop monitor. */
+  --lh-normal: 1.62;
+  --lh-loose: 1.72;
+  /* One page gutter pair, so every surface breathes the same amount. */
+  --page-pad-x: var(--sp-8);
+  --page-pad-y: var(--sp-6);
+  --section-gap: var(--sp-6);
+  --row-h: 40px;
+  --newchat-h: 36px;
+
+  /* ---- Motion (§5.7) ---- */
+  --dur-instant: 80ms;
+  --dur-fast: 120ms;
+  --dur: 150ms;
+  --dur-slow: 200ms;
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ---- Layout ---- */
+  --sidebar-w: 240px;
+  --titlebar-h: 44px;
+  --content-max: 1280px;
+  --chat-max: 760px;
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg: #171717;
+  --surface: #1f1f1f;
+  --surface-2: #262626;
+  --surface-3: #2e2e2e;
+  --surface-inverse: #ededed;
+
+  --text: #ededed;
+  --text-2: #a3a3a0;
+  --text-3: #9a9a95;
+  --text-inverse: #171717;
+  --on-inverse-action: #1d4ed8;
+
+  --border: #333331;
+  --border-strong: #454542;
+
+  --accent: #5b8cff;
+  --accent-hover: #7aa1ff;
+  --accent-active: #93b4ff;
+  --accent-fg: #101828;
+  --accent-weak: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-weaker: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-ring: color-mix(in srgb, var(--accent) 30%, transparent);
+  --accent-ink: #9dc0ff;
+  --warn-ink: #fbbf24;
+  --success-ink: #6ee7b7;
+  --danger-ink: #fca5a5;
+
+  --success: #3dd68c;
+  --success-fg: #3dd68c;
+  --success-bg: color-mix(in srgb, #3dd68c 16%, transparent);
+  --warn: #f5b544;
+  --warn-fg: #f5b544;
+  --warn-bg: color-mix(in srgb, #f5b544 16%, transparent);
+  --danger: #f87171;
+  --danger-fg: #f87171;
+  --danger-bg: color-mix(in srgb, #f87171 16%, transparent);
+  --danger-solid: #c23636;
+  --danger-solid-hover: #a92e2e;
+
+  --risk-low: #3dd68c;
+  --risk-low-fg: #3dd68c;
+  --risk-low-bg: color-mix(in srgb, #3dd68c 16%, transparent);
+  --risk-mid: #f5b544;
+  --risk-mid-fg: #f5b544;
+  --risk-mid-bg: color-mix(in srgb, #f5b544 16%, transparent);
+  --risk-high: #f87171;
+  --risk-high-fg: #f87171;
+  --risk-high-bg: color-mix(in srgb, #f87171 16%, transparent);
+
+  --dot-idle: #6f6f6a;
+  --dot-working: #5b8cff;
+  --dot-duty: #2dd4bf;
+  --dot-error: #f87171;
+  --dot-offline: #4a4a47;
+
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35), 0 1px 3px rgb(0 0 0 / 0.25);
+  --shadow-md: 0 2px 4px rgb(0 0 0 / 0.3), 0 6px 16px rgb(0 0 0 / 0.32);
+  --shadow-lg: 0 8px 28px rgb(0 0 0 / 0.45), 0 2px 6px rgb(0 0 0 / 0.3);
+  --shadow-pop: 0 14px 44px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.35);
+
+  --elev-1: 0 1px 2px rgb(0 0 0 / 0.35);
+  --elev-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 16px rgb(0 0 0 / 0.35);
+  --elev-3: 0 2px 6px rgb(0 0 0 / 0.35), 0 14px 36px rgb(0 0 0 / 0.45);
+  --hairline-top: var(--hairline-top-dark);
+
+  color-scheme: dark;
+}

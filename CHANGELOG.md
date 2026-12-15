@@ -1,0 +1,446 @@
+﻿# Changelog
+
+## 1.0.0-alpha.1 — 2026-12-13
+
+First public release of Omni: a self-hosted desktop product where "digital
+employees" plan, preview and execute work across the software you already use,
+and nothing that matters happens without your review. This is an **alpha**: it is
+feature-complete for V1, honest about what is simulated, and explicit about what
+has not been verified.
+
+This changelog has exactly four sections:
+
+- **Implemented** — shipped, with the code and the test/proof named.
+- **Simulated** — deliberately not real, labelled as such in the product.
+- **Unverified** — could not be proven in the environment it was built in.
+- **Known limitations** — real gaps a user or contributor should know about.
+
+---
+
+## Implemented
+
+- **Trust core.** Every action passes `authorize()` in `src/core/policy/kernel.ts`
+  in a fixed order: emergency stop → red lines → connection → network egress →
+  five-dimension permission → auto-approval rule → risk level. Risk and
+  reversibility come from a closed action catalogue; an unknown action is
+  high-risk and irreversible by default. High-risk or irreversible work creates an
+  approval bound to a fingerprint of the exact parameters, re-checked before
+  execution (TOCTOU); auto-approval rules are structured key/value allowlists and
+  can never cover high-risk, irreversible, external-send or red-line actions.
+  Emergency stop freezes approvals rather than deleting them.
+- **Append-only audit with masking.** A SHA-256 hash chain (`src/core/security/audit.ts`)
+  that detects insertion, reordering and edits, with secrets masked **before** the
+  write; diagnostics packages and encrypted backups include the chain and its
+  anchor.
+- **Credential vault.** AES-256-GCM with either a passphrase-derived key
+  (PBKDF2-SHA256, 310k iterations) or an OS-keychain device key. The UI and the
+  store only ever hold a `tokenRef`; there is no password field anywhere in the
+  product.
+- **One network boundary.** All outbound HTTP goes through the injected
+  `HttpTransport`: the two-class SSRF rule (§7.11) is enforced on the way out
+  (user-configured intranet bases allowed; untrusted URLs checked, including a
+  DNS-rebinding resolver seam), responses are size- and time-bounded, and every
+  request is recorded in a process-wide ledger. The shipped default makes **zero**
+  network requests — asserted by `tests/offline.test.ts` against that ledger, not
+  just documented. Per-connector egress switches gate every service; there is no
+  telemetry.
+- **Real model seam.** `src/core/model/` ships an OpenAI-compatible adapter
+  (SSE `/v1/chat/completions`) and a native Ollama adapter (NDJSON `/api/chat`),
+  with incremental SSE/NDJSON decoders that survive frames split at arbitrary byte
+  boundaries, usage extraction, abort, mapped error codes with `Retry-After`,
+  health checks, and a vault-backed API key that never appears in a chunk, error,
+  detail or audit record — even if the endpoint echoes it. A model may only pick
+  an intent id from the closed catalogue (`validatePlanPick`); anything else falls
+  back to the deterministic planner, and the audit log records which of the two
+  decided.
+- **Real GitHub connector and OAuth.** `src/core/connectors/github.ts` implements
+  nine catalogued actions over REST v3: bearer header only, `Link` pagination with
+  a same-origin check and a hard page/item cap, rate-limit mapping, idempotency
+  keys on writes, and bounded diff summaries. `oauth-pkce.ts` implements RFC 7636
+  S256 (authorize URL, code exchange, refresh) with state-validated loopback
+  callback handling.
+- **The product surfaces.** 18 routes: chat (plan card, stop/regenerate, `@`
+  employee, attachments), approvals (inbox, batch rules, dry-run snapshot,
+  timeout policy), tasks (list + detail, every lifecycle action derived from the
+  task machine), employees (fleet, hire wizard, workbench), observability (trace,
+  replay, ledger, audit integrity), shared memory, skills (consent, install,
+  rollback), automation flows (cron + condition, 5-step wizard), credentials,
+  settings (16 sections), onboarding, history, global search, notifications, help,
+  backup.
+- **State machines as tables, with generated documentation.** Five lifecycles /
+  six diagrams live as transition tables; `tests/spec-drift.test.ts` proves every
+  drawn edge exists and every extra edge is declared with a reason and a PRD
+  amendment, and `docs/generated/machines.md` (diagrams + the §14.3 matrix) is
+  generated from them, with a staleness test. `tests/machines.test.ts` proves every
+  declared transition is reachable.
+- **Electron shell.** Single-instance lock, tray menu, global hotkey with conflict
+  detection, main/mini windows driven by the window state machine, close
+  interception, autostart, startup restore, and an enumerated IPC bridge including
+  `safeStorage` secret sealing. Verified on a real Electron 33.4.11 binary on
+  Windows 11: **29 PASS / 0 FAIL / 3 NOT-VERIFIABLE** after fixing three real
+  defects found by that run (documented in `docs/ELECTRON-VERIFICATION.md`).
+- **Capsule window form removed.** The floating capsule is gone from this release:
+  the window machine, navigation, settings and Electron windows now use the main
+  and mini forms only, with the summon key as the fast entry. The change is
+  covered by RFC-004 (`docs/rfc/`; the RFC document and the PRD/roadmap updates
+  were still landing at the time of writing).
+- **Internationalisation and design system.** English and complete Simplified
+  Chinese with tested key/placeholder parity, a hard-coded-string scan, exactly 71
+  icons from one component, colour only through CSS variables (accent validated
+  against the active theme at AA), and loading/empty/error/happy states on every
+  surface.
+- **Performance within budget** (measured on the production bundle with
+  `tools/perf.cjs`): first interactive paint **290 ms** (budget 800), warm route
+  switch **7–16 ms** (budget 100), cold lazy-route visit **231–319 ms**, summon
+  **15 ms** (budget 300). Route-level code splitting + idle prefetch took the
+  initial bundle from 897 kB to ≈510 kB (153 kB gzip).
+- **Open-source release tooling (this release).** Apache-2.0 `LICENSE`,
+  `SECURITY.md` with a reporting process and a claims-to-tests table,
+  `CONTRIBUTING.md` with the repository's non-negotiables, Contributor Covenant
+  2.1 `CODE_OF_CONDUCT.md`, `docs/RELEASE-GATES.md` (honest pre-publish status of
+  every gate), `.gitleaks.toml` (default rules; allowlist only for deliberate
+  fixtures), and `.github/workflows/ci.yml` (install → typecheck → test →
+  `check:docs` → `check:machines` → build → artifact upload, plus a secret-scan
+  job and a loopback e2e job).
+- **Tests: 456 assertions in 20 files**, 5 credential-gated e2e checks that skip
+  without an endpoint/token. The suite includes 75 model-adapter assertions and
+  61 GitHub/OAuth assertions against protocol-accurate loopback doubles, a
+  zero-egress lifecycle test, a generated-document check, and a new
+  `tests/e2e-mock.test.ts` (9 assertions) that executes the credential-gated e2e
+  loop against `node:http` doubles so CI proves it instead of skipping it.
+
+## Simulated
+
+Each of these says so in the UI; none is presented as real work.
+
+- **The deterministic planner** is the default and the fallback. It is keyword
+  scoring, not a language model, and it cannot invent an action outside the closed
+  catalogue.
+- **Connector calls for Gmail, Notion and Gitea** are simulated stand-ins with
+  realistic fixtures. GitHub is the only real connector, and without a sealed
+  token it falls back to the simulator with an audit note.
+- **OAuth redirects** do not open a real browser from the app; the PKCE primitives
+  are real and tested, but the end-to-end browser round-trip is not wired.
+- **Model download, hash verification and the file picker** for imported models
+  are simulated. Verification states are real in the data model
+  (`signature_failed` is un-loadable and shown in red); the download is not.
+- **Cost ledger figures**, including "saved hours", are estimates with their
+  formulas shown, kept visually separate from measured numbers. A configured
+  model's token counts are real, but its price is not tracked (recorded as 0).
+- **Hardware detection**: core count is really detected; GPU/RAM/VRAM are sample
+  values labelled "sample".
+- **System notifications** are an in-app notification centre only; **OS permission
+  prompts** for screen/clipboard do not exist (the switches and copy do).
+- **The screenshot/QA tooling** drives the real renderer, but it is a development
+  tool and is not shipped.
+
+- **First run.** A brand beat (the mark flies in, brakes, springs back 2px — measured
+  frame by frame in `docs/shots/motion/`), then a full-screen language choice, then three
+  paced beats: what Omni is, what it can do, and how you want it to work. The flow can be
+  skipped at any point and can never trap you: `onboarded` is written the moment it mounts,
+  so a crash or a hard kill still lands the next launch in a working workspace. Keyboard
+  only: focus lands on each beat's primary action, Enter advances, Esc leaves.
+- **Two workspace modes.** `standard` (talk, approve, see the result) and `pro` (adds
+  Flows, observability, shared memory, skills, the credential vault, backups). Navigation
+  items declare which mode they belong to and an architecture test fails if one does not.
+- **A capability card that follows the workspace.** "What can you do?" answers with at most
+  four real actions, at most one of each kind, filtered by which connections are actually
+  usable — revoke a credential and its row disappears.
+- **A conversation that does not fight the reader.** Scroll position is kept unless you are
+  at the bottom (with a "jump to latest" affordance), consecutive messages group, greetings
+  and capability questions are answered instead of being turned into blocked tasks, and the
+  local planning/answering capabilities are implicitly allowed.
+- **Measured, not asserted.** An axe-core audit over all 18 routes (0 violations), a
+  data-volume pressure test (502 tasks / 2 009 audit events → 2.0 MB of `localStorage`,
+  39.6 % of quota; the audit log, not the task list, is what will hit the limit first), and
+  frame-accurate motion evidence generated by `pnpm motion:capture`.
+
+
+### Polish pass — fixes from the installed desktop app (2026-12-14)
+
+- **Chat.** Voice input is now real: Web Speech API with interim results inserted at the
+  caret, and explicit errors (no speech service, permission denied, network) instead of a
+  silent recording state. Typing `@` opens an employee picker above the composer, the same
+  width as the composer, with ↑/↓/Enter/Esc and each row's real abilities; picking inserts
+  `@Name` and assigns the employee. The hero mark is the Omni brand mark. Greetings,
+  "what can you do", "who are you", "what time is it" and "what's the date" are answered
+  directly (the clock and date are the real local ones) and never create a task.
+- **Desktop shell.** Tray now has a real icon (32 px tray + 256 px window icon generated
+  from the brand mark). `omni:window` is sender-aware, so the mini window's pin, minimise,
+  close and expand act on the mini — never on the main window; the mini title bar is
+  draggable. Opening the mini no longer flips the main renderer into the mini state (which
+  blanked it). Tray → Quit always shows the main window first, "Open Omni" works, and a
+  second Quit after cancelling works again. The main window is created visible so the
+  splash is actually seen from the first frame. Ctrl/⌘+N now does what the sidebar has
+  always advertised: a new chat.
+- **First run.** The splash is a fuller brand beat — the mark flies in, settles with a 2 px
+  spring, the ring draws with a single light sweep, satellites pop in, the wordmark rises
+  letter by letter with a hairline under it, and it leaves on its own after ~1.25 s (no
+  skip hint, no progress bar, 5 s safety fallback).
+- **Remember where you left off.** The app reopens the page you were on when you last
+  quit (`Settings → Workspace → Remember the last page`, on by default). Detail pages fall
+  back to their list; turning the switch off reveals the Startup page selector, which now
+  actually works. The mini window can no longer overwrite the saved route.
+- **Tray status.** The tray tooltip shows what is running — `Omni — 2 tasks running`,
+  `Omni — 1 task running`, or plain `Omni` when idle.
+- **Conversation as a console (stage 1).** Messages are routed into small-talk answers,
+  a 35-topic product-help index, status queries read from real state, honest "this needs
+  a model" answers, clarification chips for ambiguous requests, and contextual
+  stop/continue/retry with an explicit target echo — only work orders reach the planner.
+  Replies can carry actions (safe commands, in-conversation drawer panels, routes,
+  external links), inline approval cards (explicit clicks only — "好的" never approves)
+  and task cards. The drawer reuses the real pages (settings section, task detail, task
+  list, approvals, credentials) and the mini window hands off to the main window. The
+  screenshot button is honest now: disabled with an explanation until desktop capture
+  exists.
+- **Conversation console hardening.** The in-conversation drawer no longer covers modals
+  opened from it (the connect wizard is clickable; Esc closes the modal first). Chat
+  actions are allowlisted (approval/delete/revoke/authorise ids are never commands;
+  panels/settings/routes are enumerated; external links must be https; `send` only
+  re-routes text through the planner). Approval cards are risk-gated: inline only for
+  low/medium reversible approvals in the main window, read-only for high-risk /
+  irreversible / compensable and red-line, never inline in the mini window. Retry
+  re-runs the policy kernel instead of reusing consent. Status answers leak no
+  credential refs, secrets or memory content. Model settings gained one-click presets
+  for DeepSeek, Moonshot (Kimi), Qwen (DashScope), SiliconFlow, OpenAI and Ollama.
+- **Clarification and executor (stage 2).** Tasks can wait for the user's answer:
+  `awaitingInput` in the task machine (RFC-005), a visible ClarifyCard with option
+  chips and free text in the main and mini windows, Q&A written to the transcript and
+  audit, re-planning with the answer appended, e-stop freeze/resume preserving the
+  questions. The planner may ask deterministic questions for vague requests or
+  model-generated questions. The composer now shows the session's executor (Automatic or
+  a named employee), automatic selection picks the employee whose own permissions cover
+  the request, and a missing grant is caught before sending with a one-click switch to
+  an employee who can do it.
+- **Conversation polish and localized tray (stage 3).** Wider conversation column,
+  roomier typography, softer user bubble, hover-only message actions, a slowly
+  breathing brand mark with a faint ambient glow on the empty state, subtle chip/button
+  lifts and a running-step pulse — all reduced-motion aware. The tray menu and tooltip
+  follow the interface language (English / 简体中文) through a validated `omni:locale`
+  IPC. Fixed two axe findings on Observability (event-row accessible name now includes
+  the visible text; low-risk chip contrast).
+- **Ordinary-user pass.** Model settings now show only provider preset, API key and
+  test/save, with endpoint/model/protocol behind an advanced disclosure. Employee roles,
+  @-mention summaries, referenced skill names and seeded conversation titles are
+  localized in Chinese. The chat home gained a category-chip row above the composer, a
+  one-line subtitle, and a 新人须知 chip that answers with a structured must-know
+  briefing card.
+- **Deepening pass.** Model settings gained a prominent 本机规划（离线） / 接入模型服务
+  switch; choosing a model prefills DeepSeek so only the API key is left. Onboarding's
+  last beat links to the simplified model setup. Seeded demo names (user title, task
+  titles, flow names) are localized in the Chinese interface through a shared
+  `seedLabel` mapping; user-written names are untouched.
+- **Model answers and Chinese label sweep.** Knowledge questions can be answered by the
+  configured model provider (free-form answer, in-place thinking placeholder, honest
+  fallback; text only, never actions). Employee roles, skill labels, connector names,
+  seeded session titles, credential types and backup scope are localized across all
+  employee/task/approval/observability/settings surfaces.
+- **Real GitHub connection.** The GitHub connect wizard now asks for a personal access
+  token, verifies it against `GET /user`, seals it in the keychain and uses it for real
+  connector calls (a task's PR review hits `api.github.com` with the bearer token instead
+  of the simulator). Invalid tokens are rejected with a clear message and never stored;
+  revoking forgets the sealed value. Demo credentials (seeds, simulated services) carry
+  a visible 演示/Demo badge and notice.
+- **Local models only + real signing.** The external model-provider entry is removed
+  (paused): Settings → Models lists the four local models only, and no external model is
+  called. Model files can be signed/verified for real (`tools/sign-model.mjs`,
+  `electron/model-trust.cjs`, WebCrypto mirror, `omni:model-verify`): per-model verify,
+  import from a real local file, unverified models load only after explicit confirmation,
+  failed signatures are never loadable and can be removed. Chat can open WeChat / QQ via
+  whitelisted desktop protocols; sending messages is not implemented and says so.
+- **QQ connector and approval execution fix.** QQ can be connected through a local
+  OneBot 11 gateway (NapCat / LLOneBot): real verification, optional token sealed in the
+  vault, friend lookup by name/remark/number and private-message sending, with a
+  high-risk approval before anything is sent. “给张三发 QQ 消息：…” carries the
+  recipient and text from the prompt into the dry run and approval. Fixed a serious bug
+  where an approved step was marked done without being executed; approved steps now run
+  through the connector after the policy re-check. Off-state employee chips meet
+  contrast requirements. A real connection whose token disappears now fails the step
+  honestly instead of silently falling back to the simulator.
+- **QQ command safety.** Partial QQ commands (“给张三发 QQ 消息” / “发 QQ 消息：…”)
+  now ask for the missing recipient or message instead of falling back to template
+  defaults; the dry run and approval show the message content alongside the recipient.
+- **QQ group messages.** “在 QQ 群 摸鱼群 发 QQ 消息：…” (and “在摸鱼群发消息：…”,
+  “send QQ group 项目组: …”) are resolved through `get_group_list` and sent with
+  `send_group_msg` after approval; missing group names are asked via ClarifyCard, and
+  numeric group ids work directly.
+- **Notion real connector.** Notion can be connected with a real integration token,
+  verified against `api.notion.com`, sealed in the vault, and used for real page reads,
+  page creation (in a database found by name) and block appends after the normal
+  confirm/approval gates.
+- **Approval deep links fixed.** Navigating from a chat plan/approval card to the
+  approvals centre now selects the linked approval instead of the first pending one —
+  approving can no longer hit the wrong item. In-chat approval card buttons pass their
+  approval id into the drawer as well.
+- **WeChat draft helper.** “给张经理发微信消息：今晚聚餐” copies the exact text to the
+  clipboard and opens WeChat for you to pick the contact and press send; Omni never
+  claims it sent, and missing recipient/text is asked via ClarifyCard. New bounded
+  clipboard-write IPC; local low-risk actions `wechat.draft` / `wechat.open`.
+- **UI sweep fixes.** First-run language step showed raw translation keys
+  (`locale.chooseEnglish`/`locale.chooseChinese`) — strings added, plus a test that every
+  literal translation key used in the source exists in both locales. Dark-theme text
+  buttons meet contrast (`.btn--text` → `--accent-ink`; dark axe clean). Search now
+  matches and displays the localized titles/roles/skill names users actually see, so
+  Chinese queries like “收件箱” return results.
+- **Real model download.** The “下载” button on standard/large models opens a dialog for an
+  https model-file URL and an optional SHA-256. The Electron main process streams to
+  `~/Omni/models` (no overwrite, 100 GB cap, redirects re-validated, hash checked while
+  streaming; mismatch discards the file) and the model entry switches to
+  `hash_verified`/`unverified` accordingly. Preview states honestly that it needs the
+  desktop app. New `omni:model-download` IPC and `model-download.cjs`.
+- **QQ images.** “给张三发 QQ 图片：https://…” / group form / optional “并说：配文” send
+  OneBot 11 image segments over the real gateway (image URL only; same approval and
+  policy path as QQ text, ClarifyCard for missing URL/recipient).
+- **Real encrypted backups.** “Back up now” asks for a passphrase and seals a real
+  workspace snapshot (AES-256-GCM, PBKDF2-SHA256; no credential tokens inside); Restore
+  prompts for the passphrase, verifies the snapshot shape and audit chain, then replaces
+  the workspace while keeping the backup list. Wrong passphrase/tampered blob leave the
+  workspace untouched; demo backups without data are gone/disabled honestly.
+- **Smarter on-device answers.** The assistant now answers “今日简报 / 工作概览”,
+  “下一步该做什么”, “为什么需要审批 / 为什么这条消息没发出去 / 这个任务怎么样了” and
+  “找一下收件箱” from real workspace state — with action chips, inline approval/task cards
+  and honest explanations (policy block codes, waiting questions). Capabilities replies
+  include live state. No model required; no fake actions.
+- **Chat memory commands.** “记住：…” writes a real shared memory (audited, no task;
+  duplicates/empty/too-long handled), “还记得关于…吗 / do you remember about …” recalls
+  matches with sources, and “你记得什么” lists the top entries instead of just a count.
+- **Durability.** Damaged saved workspaces are recovered or repaired (readable data kept,
+  unreadable copy preserved, honest boot banner) instead of crashing or silently resetting;
+  a malformed audit trail reports `ok: false`. The shell now has an outer error boundary
+  with a calm fallback and “back to chat”, and the page-level error boundary asks for
+  confirmation before resetting the workspace.
+- **GitHub issues in chat.** “给 acme/omni-web 提个 issue：标题 / 正文” creates a real GitHub
+  issue (`issue.create`, medium risk → confirm + approval; missing repo/title asked),
+  “看看 acme/omni-web 的 issue” lists real open issues. Demo credentials now really fall
+  back to the offline simulator with a marked `simulated: true` output instead of failing
+  after a second adapter call.
+- **GitHub issue threads in chat.** “给 acme/omni-web 的 issue 71 评论：…” comments on an
+  issue and “关闭 acme/omni-web 的 issue 71” closes it (optional 原因：not_planned) — real
+  connector calls behind confirmation + approval, ClarifyCard for missing repo/number/text,
+  structural intent patterns so triage/review/create/list routing stays intact.
+- **Briefing card & issue labels.** “今日简报” renders as a structured card (five live
+  rows with tone dots + suggested next) while keeping its plain text; “给 X 的 issue 71
+  加标签 bug, p1” applies real labels through `issue.label` with ClarifyCard for missing
+  repo/number/labels.
+- **Export conversation.** The chat footer’s “导出对话 / Export” writes a real Markdown
+  transcript (messages, tasks with step states, approvals; localized, size-bounded) —
+  native save dialog on desktop (`omni:save-text-file`), real browser download in preview.
+- **Compound commands.** “先 A，然后 B” (2–3 complete intents, Chinese/English connectors)
+  becomes one task whose plan concatenates both actions’ steps with per-segment
+  parameters, the usual confirm/approval gates (including two sequential QQ approvals),
+  and a composed task title. Ambiguous splits (message bodies, incomplete segments)
+  stay single intents.
+- **Follow-ups & storage warning.** “它呢 / 那这个呢 / what about it?” resolves the last
+  referenced task or approval and reuses the grounded explanation; a failed local-storage
+  write now shows a persistent banner (kept in memory only) that clears once writes work.
+- **Workflow shortcuts & digest actions.** Save any sentence (compound included) as a
+  one-click shortcut from the composer bar/manager or “保存为快捷指令 名称：指令”; running
+  it uses the same router/planner/policy/approvals as typing it. Briefing rows now carry
+  inline “展开任务 / 处理待审批 / 去连接 / 做备份” actions that open the real panel.
+- **Shortcut upgrade.** `{编号}` placeholders prompt for values at run time (nothing is
+  sent while unfilled), shortcuts can be edited/renamed and reordered in the manager, and
+  any user message has a one-click “存为快捷指令” action that opens the manager prefilled.
+- **More Notion work.** “搜索 Notion：…” searches pages/databases (`notion.search`,
+  `POST /v1/search`) and “看看 Notion 数据库 Weekly 里的记录” reads database rows with
+  property summaries (`notion.query`, `POST /v1/databases/:id/query`); both low-risk reads
+  with ClarifyCard for missing text/database, real-token tests, and demo simulation.
+- **Merge pull requests.** “合并 acme/omni-web 的 PR 73” (optional “用 squash”) calls the
+  real `PUT /repos/:repo/pulls/:n/merge` behind the high-risk approval gate; missing PR
+  number/repo is asked, 405 not-mergeable fails honestly, and Clara-style clarify flows
+  rebuild the command from your answer.
+- **Gitea (self-hosted).** Real connector (`repo.read` / `issue.list` / `issue.create` /
+  `issue.comment` / `issue.close`) + real PAT connection in the credentials wizard (was a
+  fake demo path); chat can list and close Gitea issues, asking for repo/number when
+  missing.
+- **Native OS notifications.** New desktop banners for approvals/done/failures via
+  bounded `omni:notify` (Electron `Notification`, unsupported-safe), localized like the
+  panel, forwarded only for newly raised notifications (no history replay), respecting
+  the switch, DND and quiet hours (incl. overnight ranges).
+- **Task timeline replay.** Each task detail page has a read-only “回放 / Replay” modal that
+  walks stored events one at a time (created → plan → clarifications → approvals → steps
+  → outcome) with play/pause/next/restart controls, progress bar, current-event card and
+  clickable event list; seeded/imported history is filled from step/approval timestamps.
+- **Layout & content.** Collapsed sidebar shows icons only again (labels are `display:
+  none`, not a 36 px box). Segmented controls never wrap their label into a column.
+  Settings: the capsule section is gone — it is just "Mini window" now, the sub-nav stays a
+  sticky column at every width, toggle rows print their label once, and the models /
+  backups / network-exits tables became readable entry cards. Skills market: built-in
+  skills speak Chinese and every card opens a keyboard-accessible detail view. Employees
+  show what they can actually do — derived from their granted actions, skills and
+  connectors, with "Not connected" flagged in words.
+
+## Unverified
+
+Stated plainly, because a trust-first product's credibility depends on it.
+
+- **No live model endpoint has ever been contacted.** The adapters are proven
+  against a local socket that speaks both protocols (75 assertions: frame
+  splitting, heartbeats, usage, aborts, 401/403/404/429/500, retry-after,
+  truncated streams, key never echoed). `pnpm test:e2e:model` runs the whole loop
+  against a real endpoint in one command, but could not be executed here: there is
+  no Ollama and no model server in this environment.
+- **No live GitHub / Gitea / Notion / OneBot call has been made** in this
+  environment. Their protocol behaviour is tested against loopback API doubles
+  (GitHub, Gitea, Notion and OneBot suites), plus OAuth PKCE tests. `pnpm
+  test:e2e:github` (read-only PAT) exists for the credentialed run; it was not
+  possible here.
+- **Electron was verified on one host only**: Windows 11, Electron 33.4.11, a
+  single 1920×1080 display at 125 % scaling. macOS and Linux targets are
+  configured but have never been built or run. Four checklist rows are
+  NOT-VERIFIABLE on that host: a physical global-hotkey press, multi-display
+  behaviour, the autostart registry write (the code path is unit-tested), and the
+  real OS-notification banner. Desktop notifications were added after that run
+  (`omni:notify`, covered by mock-Electron/IPC tests); a real banner has not been
+  visually verified here.
+- **No signed installer exists.** No code-signing certificates are available here;
+  `electron-builder.yml` carries the signing/notarisation hooks but no signed
+  build, and `publish: null` means no update feed.
+- **CI has not executed.** The workflow is written but this workspace has no git
+  remote or runner; the first push is its first run.
+- **Automated accessibility audit done, manual assistive-tech testing not done.**
+  `pnpm a11y` (axe-core, WCAG 2.1 A/AA) over the 18 production routes reports
+  **0 violations** (the first pass found 40 issues in 3 rules, all fixed). This is a
+  semantic scan, not a substitute for manual screen-reader testing.
+- **Capsule removal documentation has one tracked remainder.** RFC-004 is accepted
+  and implemented in code/tests; folding its paste-ready blocks into
+  `docs/spec/OMNI-V1.md` is still tracked in `docs/RELEASE-GATES.md` (row 24), and
+  11 state-machine extensions (RFC-003) await the PRD merge.
+
+## Known limitations
+
+- **Alpha, small team.** No support SLA, no security team/on-call, no bug bounty.
+  Reports are answered best-effort (see `SECURITY.md`).
+- **11 state-machine extensions are pending a PRD merge** (RFC-003). Each is
+  declared with a reason and an amendment reference, and the drift test fails on
+  any undeclared edge; the count reaches zero when the documentation merge lands.
+- **One accent colour token per theme** (RFC-002). Applying an accent that fails AA
+  in the *other* theme is allowed with an explicit warning; the proper two-token
+  design is a V1.1 data-model change.
+- **Persistence is `localStorage`.** The audit log is not in SQLite: Electron 33
+  bundles Node 20.18, so `node:sqlite` (Node ≥ 22.5) is unavailable in the main
+  process, and a native module would need an Electron ABI rebuild. The store
+  already isolates the `load`/`flush` seam for the swap.
+- **No auto-updater; no clipboard/screen permission flows.** OS notifications are
+  implemented (desktop via `omni:notify`; in-app always). Update channels and
+  signing are configured but there is no updater client.
+- **Connectors:** GitHub, Gitea, Notion and QQ (OneBot 11) are real connectors in
+  this build; Gmail is demo-only; WeChat is a draft helper and never sends; QQ
+  does not yet send local image files; the cloud-model entry is paused.
+- **Model pricing is not tracked.** Token counts are recorded; cost is 0 and the
+  UI says so rather than inventing a price.
+- **The browser preview keeps the provider key in memory only.** After a reload the
+  vault reference remains but the key is gone and the page says so; the desktop
+  build stores it in the OS keychain.
+- **Secret scanning allowlists fixtures, not secrets.** `tests/**` contains
+  token-shaped strings on purpose; the `gitleaks` allowlist is path- and
+  value-scoped so a real credential in the same file is still detected.
+- **Name/trademark caveat.** "Omni" is used by The Omni Group (OmniFocus,
+  OmniGraffle, OmniOutliner, OmniPlan). This project is not affiliated with it and
+  makes no trademark claim; the README carries a non-affiliation note, and see
+  `docs/RELEASE-GATES.md` row 5 before redistributing under the name.
+- **Model signing key.** `tools/model-signing-key.pem` is a development/test key
+  committed for tests, not a release trust root; production key management belongs
+  to the paused signing work.
+- **UI edge coverage is store-level for many interactions**, with browser probes
+  covering key flows; the real-binary checklist is manual and the screenshots in
+  `docs/shots/` were regenerated after the capsule removal.

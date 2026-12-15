@@ -1,0 +1,13 @@
+# pnpm settings (pnpm >= 10 reads install settings from this file, not package.json)
+#
+# esbuild ships a lifecycle script that prepares its CLI shim; approving it keeps
+# `pnpm install` reproducible and lets Vite dependency pre-bundling work.
+#
+# electron's postinstall downloads the ~100 MB runtime; electron-builder and
+# electron-winstaller build the Windows installer. All three are approved so that a
+# fresh clone can produce a real desktop binary with `pnpm desktop:build`.
+allowBuilds:
+  esbuild: true
+  electron: true
+  electron-builder: true
+  electron-winstaller: true

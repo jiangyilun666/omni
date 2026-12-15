@@ -1,0 +1,293 @@
+/* ==========================================================================
+   Observability — filters, event list, replay, ledger, integrity
+   Tokens only; no hex, no gradients.
+   ========================================================================== */
+
+.obs-filters__row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.obs-filters__group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.obs-filters__label {
+  font-size: var(--fs-tag);
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* --------------------------------------------------------------- event list */
+.obs-list__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: 2px;
+}
+
+.obs-events {
+  margin: var(--sp-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.obs-event {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.obs-event.list-row--active {
+  border-color: var(--accent);
+}
+
+.obs-event__top,
+.obs-event__bottom {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.obs-event__bottom .mono {
+  color: var(--text-2);
+}
+
+/* -------------------------------------------------------------------- panes */
+.obs-pane {
+  padding-top: var(--sp-4);
+}
+
+.obs-paneHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+/* ------------------------------------------------------------------- replay */
+.replay__note {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-3);
+}
+
+.replay__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+}
+
+.replay__scrub {
+  flex: 1 1 220px;
+  min-width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.replay__range {
+  width: 100%;
+  height: 18px;
+  accent-color: var(--accent);
+  background: transparent;
+  cursor: pointer;
+}
+
+.replay__range:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+
+.replay__ticks {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 6px;
+}
+
+.replay__tick {
+  flex: 1;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: var(--border);
+}
+
+.replay__tick--played {
+  background: var(--accent);
+}
+
+.replay__tick--current {
+  height: 6px;
+  background: var(--text);
+}
+
+.replay__detail {
+  margin-top: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  padding: var(--sp-3);
+  background: var(--surface);
+}
+
+.replay__detailHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-2);
+}
+
+.replay__kv {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 6px var(--sp-3);
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.replay__kv dt {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.replay__kv dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.replay__params {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* ------------------------------------------------------------------- ledger */
+.ledger {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(212px, 1fr));
+  gap: var(--sp-3);
+}
+
+.ledger__figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.ledger__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.ledger__icon {
+  color: var(--text-2);
+  display: inline-flex;
+}
+
+.ledger__title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.ledger__value {
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+
+.ledger__basis {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  line-height: var(--lh-normal);
+}
+
+.ledger__formula {
+  display: block;
+  padding: 6px 8px;
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.ledger__control {
+  margin-top: auto;
+  padding-top: var(--sp-1);
+}
+
+.ledger__control .input {
+  max-width: 120px;
+}
+
+/* ---------------------------------------------------------------- integrity */
+.integrity__grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: var(--sp-3);
+}
+
+.integrity__item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  min-width: 0;
+}
+
+.integrity__label {
+  font-size: var(--fs-tag);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.integrity__value {
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  min-width: 0;
+}
+
+.integrity__item--wide .integrity__value {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+@media (max-width: 900px) {
+  .integrity__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

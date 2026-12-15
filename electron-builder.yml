@@ -1,0 +1,52 @@
+# Omni desktop packaging (§11.1 "签名安装包+更新").
+# Windows NSIS, macOS dmg (notarised in CI), Linux AppImage + deb.
+appId: dev.omni.desktop
+productName: Omni
+copyright: Copyright © 2026 Omni
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+extraMetadata:
+  main: electron/main.cjs
+  # The repo is `"type": "module"`; Electron must load the CJS main from a manifest that
+  # says so, otherwise it treats the entry as ESM and exits before running it.
+  type: commonjs
+asar: true
+asarUnpack:
+  - '**/*.node'
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  # Signing uses the organisation's EV certificate in CI. `signingHashAlgorithms` is not
+  # a `win` option in electron-builder 26 and made the whole config fail validation.
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Omni
+mac:
+  target:
+    - target: dmg
+      arch: [x64, arm64]
+  category: public.app-category.productivity
+  icon: build/icon.icns
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Utility
+  icon: build/icons
+  maintainer: Omni
+publish: null

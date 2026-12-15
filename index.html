@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Omni</title>
+    <meta name="description" content="Omni — self-hosted digital employees that run on your machine." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232563EB' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3'/%3E%3C/svg%3E" />
+    <!--
+      The splash is inlined here on purpose: it must paint before the React bundle is
+      parsed, otherwise the window shows white for the whole boot and the animation only
+      starts afterwards. `SplashScreen.tsx` takes over the same node, marks it leaving and
+      removes it — there is never a second blank frame.
+    -->
+    <style>
+      :root {
+        --splash-bg: #fafaf9;
+        --splash-fg: #18181a;
+        --splash-quiet: #6f6f6a;
+        --splash-ease: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --splash-bg: #141416;
+          --splash-fg: #f1f1ee;
+          --splash-quiet: #8a8a86;
+        }
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--splash-bg);
+      }
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 22px;
+        background: var(--splash-bg);
+        color: var(--splash-fg);
+        overflow: hidden;
+        transition: opacity 200ms ease-out;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      }
+      #splash[data-phase='leave'] {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 180ms ease-out;
+      }
+      /* A soft presence behind the mark — barely there, the way light sits on a stage. */
+      #splash .glow {
+        position: absolute;
+        width: 520px;
+        height: 520px;
+        border-radius: 50%;
+        background: radial-gradient(closest-side, color-mix(in srgb, var(--splash-fg) 7%, transparent), transparent 70%);
+        opacity: 0;
+        animation: splash-glow 900ms var(--splash-ease) 120ms forwards;
+        pointer-events: none;
+      }
+      #splash .stage {
+        position: relative;
+        width: 78px;
+        height: 78px;
+        display: grid;
+        place-items: center;
+        animation:
+          splash-fly 220ms var(--splash-ease) forwards,
+          splash-settle 220ms 220ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+      }
+      #splash .stage svg {
+        width: 78px;
+        height: 78px;
+        display: block;
+        animation: splash-pop 520ms var(--splash-ease) forwards;
+      }
+      #splash .ring {
+        stroke-dasharray: 113.1;
+        stroke-dashoffset: 113.1;
+        animation: splash-draw 560ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+      }
+      /* A background-coloured arc running once around the dark ring: the shine on a lens. */
+      #splash .glint {
+        stroke: var(--splash-bg);
+        stroke-dasharray: 22 91.1;
+        stroke-dashoffset: 22;
+        stroke-linecap: round;
+        opacity: 0;
+        animation: splash-glint 720ms cubic-bezier(0.3, 0, 0.2, 1) 560ms forwards;
+      }
+      #splash .core {
+        opacity: 0;
+        transform: scale(0);
+        transform-origin: 24px 24px;
+        animation: splash-core 220ms var(--splash-ease) 300ms forwards;
+      }
+      #splash .sat {
+        opacity: 0;
+        animation: splash-sat 220ms var(--splash-ease) forwards;
+      }
+      #splash .s1 { animation-delay: 400ms; }
+      #splash .s2 { animation-delay: 460ms; }
+      #splash .s3 { animation-delay: 520ms; }
+      #splash .wordmark {
+        display: flex;
+        font-size: 34px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: 0.14em;
+        animation: splash-tracking 520ms var(--splash-ease) 560ms forwards;
+      }
+      #splash .wordmark span {
+        display: inline-block;
+        opacity: 0;
+        transform: translateY(0.35em);
+        filter: blur(7px);
+        animation: splash-letter 520ms var(--splash-ease) forwards;
+      }
+      #splash .wordmark span:nth-child(1) { animation-delay: 560ms; }
+      #splash .wordmark span:nth-child(2) { animation-delay: 610ms; }
+      #splash .wordmark span:nth-child(3) { animation-delay: 660ms; }
+      #splash .wordmark span:nth-child(4) { animation-delay: 710ms; }
+      #splash .hairline {
+        width: 132px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, var(--splash-fg), transparent);
+        opacity: 0;
+        transform: scaleX(0.2);
+        animation: splash-hair 460ms var(--splash-ease) 800ms forwards;
+      }
+      @keyframes splash-glow {
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes splash-fly {
+        from {
+          transform: translateX(-220px);
+        }
+        to {
+          transform: translateX(0);
+        }
+      }
+      @keyframes splash-settle {
+        0% { transform: translateX(0); }
+        25% { transform: translateX(2px); }
+        60% { transform: translateX(-1px); }
+        100% { transform: translateX(0); }
+      }
+      @keyframes splash-pop {
+        from {
+          transform: scale(0.9);
+          opacity: 0;
+        }
+        to {
+          transform: scale(1);
+          opacity: 1;
+        }
+      }
+      @keyframes splash-core {
+        from {
+          opacity: 0.6;
+          transform: scale(0);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      @keyframes splash-sat {
+        from {
+          opacity: 0;
+          transform: translateY(2px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @keyframes splash-draw {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes splash-glint {
+        0% {
+          opacity: 0;
+          stroke-dashoffset: 22;
+        }
+        12% {
+          opacity: 0.9;
+        }
+        88% {
+          opacity: 0.9;
+        }
+        100% {
+          opacity: 0;
+          stroke-dashoffset: -113.1;
+        }
+      }
+      @keyframes splash-tracking {
+        to {
+          letter-spacing: -0.02em;
+        }
+      }
+      @keyframes splash-letter {
+        to {
+          opacity: 1;
+          transform: translateY(0);
+          filter: blur(0);
+        }
+      }
+      @keyframes splash-hair {
+        to {
+          opacity: 1;
+          transform: scaleX(1);
+        }
+      }
+      @keyframes splash-in {
+        to {
+          opacity: 1;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash .glow,
+        #splash .stage,
+        #splash .stage svg,
+        #splash .ring,
+        #splash .glint,
+        #splash .core,
+        #splash .sat,
+        #splash .wordmark,
+        #splash .wordmark span,
+        #splash .hairline {
+          animation: splash-in 200ms ease-out forwards;
+          transform: none;
+          letter-spacing: -0.02em;
+          filter: none;
+        }
+        #splash .ring {
+          stroke-dashoffset: 0;
+        }
+        #splash .glint {
+          display: none;
+        }
+        #splash .wordmark span {
+          opacity: 1;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="splash" data-phase="playing" aria-hidden="true">
+      <div class="glow"></div>
+      <div class="stage">
+        <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <circle class="ring" cx="24" cy="24" r="18" stroke="currentColor" stroke-width="1.75" />
+          <circle class="glint" cx="24" cy="24" r="18" stroke-width="1.75" />
+          <circle class="core" cx="24" cy="24" r="3" fill="currentColor" />
+          <circle class="sat s1" cx="42" cy="24" r="1.75" fill="currentColor" />
+          <circle class="sat s2" cx="15" cy="39.59" r="1.75" fill="currentColor" />
+          <circle class="sat s3" cx="15" cy="8.41" r="1.75" fill="currentColor" />
+        </svg>
+      </div>
+      <div class="wordmark"><span>O</span><span>m</span><span>n</span><span>i</span></div>
+      <div class="hairline"></div>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // The splash is a greeting, never a gate: it leaves on its own when the app is ready
+      // (main.tsx calls __omniSplashLeave on the brand beat), on any input, or — as a last
+      // resort if the bundle never executes — after a few seconds, so it can never be the
+      // thing that keeps the app from opening.
+      (() => {
+        const splash = document.getElementById('splash');
+        if (!splash) return;
+        if (/(^|#)mini/.test(location.hash)) {
+          splash.remove();
+          return;
+        }
+        let leaving = false;
+        const leave = () => {
+          if (leaving) return;
+          leaving = true;
+          splash.dataset.phase = 'leave';
+          setTimeout(() => splash.remove(), 220);
+        };
+        window.__omniSplashLeave = leave;
+        const fallback = window.setTimeout(leave, 5000);
+        const onInput = () => {
+          window.clearTimeout(fallback);
+          leave();
+        };
+        window.addEventListener('pointerdown', onInput, { once: true, capture: true });
+        window.addEventListener('keydown', onInput, { once: true, capture: true });
+      })();
+    </script>
+  </body>
+</html>

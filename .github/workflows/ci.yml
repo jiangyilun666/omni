@@ -1,0 +1,134 @@
+# Continuous integration for Omni.
+#
+# What runs here is exactly what `pnpm verify` runs locally, plus a dedicated
+# secret scan and a dedicated loopback-e2e job whose failure is attributed to the
+# e2e harness rather than to the whole suite.
+#
+# Electron is deliberately NOT run in CI. Hosted runners have no interactive
+# desktop: no system tray, no global shortcut registration, no real window
+# management, and no window to screenshot. The mock-Electron branch tests DO run
+# (they are part of `pnpm test`, no display needed); the real-binary checklist is
+# executed by hand and recorded in docs/ELECTRON-VERIFICATION.md. See
+# docs/RELEASE-GATES.md for the gate this leaves open.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The repository is public and read-only for CI; nothing here needs to write.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify (typecheck, tests, docs, machines, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The pnpm version comes from package.json "packageManager"; do not pass a
+      # `version` input here or the action will refuse to run.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # Includes the credential-gated e2e files, which skip by design when no
+      # endpoint/token is configured (5 skipped), and the loopback e2e harness.
+      - name: Test suite
+        run: pnpm test
+
+      - name: Docs are UTF-8 with BOM and LF
+        run: pnpm check:docs
+
+      - name: Generated machine reference is current
+        run: pnpm check:machines
+
+      - name: Production build
+        run: pnpm build
+
+      - name: Upload the production bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: omni-dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  e2e-shell:
+    name: e2e (loopback doubles, no credentials)
+    runs-on: ubuntu-latest
+    # The two "one command" files, `tests/e2e-model.test.ts` and
+    # `tests/e2e-github.test.ts`, only run when OMNI_MODEL_* / OMNI_GITHUB_* are
+    # set; without credentials they skip, so their script logic would never
+    # execute in CI. `tests/e2e-mock.test.ts` drives the same modules and the same
+    # environment-variable wiring against dependency-free node:http doubles on
+    # 127.0.0.1, so this job proves the loop for real. It makes no outbound
+    # network request and needs no secrets.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run the e2e loop against loopback doubles
+        run: pnpm test:e2e:mock
+
+  a11y:
+    name: accessibility (axe, 18 routes)
+    runs-on: ubuntu-latest
+    # Runs against the production build in headless Chromium. `--block` fails the job on
+    # any serious/critical violation; serious is the WCAG-AA-relevant tier that the
+    # product claims, so a red row here is a real claim gap, not a style opinion.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Serve the build
+        run: |
+          cd dist
+          python3 -m http.server 4741 --bind 127.0.0.1 &
+          sleep 2
+      - name: axe over all routes
+        run: OMNI_URL=http://127.0.0.1:4741 pnpm a11y:gate
+        env:
+          OMNI_CHROME: ''
+
+  gitleaks:
+    name: secret scanning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: gitleaks inspects commits, not just the working tree, so
+          # a secret that was committed and then removed is still found.
+          fetch-depth: 0
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Public repositories under a user account need no licence. An
+          # organisation-owned repository needs GITLEAKS_LICENSE as a secret.
