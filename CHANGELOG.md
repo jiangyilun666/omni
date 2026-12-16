@@ -368,7 +368,10 @@ This changelog has exactly four sections:
   `check-revocation`; private keys never printed, rejected in public positions).
   **6 JSON Schemas**; **144 tests** pass, strict tsc clean; format v1 frozen;
   pre-release `v0.4.0-preview.1`. Limits: same-author cross-crypto-stack evidence
-  only (no third-party implementation/audit/pilots, not a standard); rotation cannot
+  only (no third-party implementation/audit/pilots, not a standard); checkpoint
+  vectors are cross-checked by both implementations, but **rotation and revocation
+  are reference-only in 0.4.0 (no conformance vectors or independent implementation
+  yet)**; rotation cannot
   prove the old key was uncompromised; revocation needs a trusted current list and
   pinned revoker keys; freshness policy is the verifier's job; no key discovery,
   transparency log/witnesses, trusted timestamps, threshold approvals or
