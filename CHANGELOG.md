@@ -267,6 +267,30 @@ This changelog has exactly four sections:
   duplicate.
 - **Suite after the third pass:** **947 passing assertions / 10 credential-gated
   skips / 67 test files** (64 files green, 3 skipped).
+- **`omni-receipt` 0.2.0 — framework/rules milestone for the Agent Action Receipts
+  track (format v1 frozen).** Added **80 conformance vector cases** with test-only
+  fixed keys and cumulative L1–L5 levels (`vectors/receipt-v1/`), a browser-safe
+  conformance runner + CLI `conformance` (80/80), draft-2020-12 JSON Schemas for
+  receipt/approval/bundle, **portable proof bundles** (embedded keys self-declared;
+  `trusted` only with caller-pinned issuer/approver keys; arbitrary keyId labels are
+  not trust anchors; private key material rejected), a **reference CLI** (`keygen`,
+  `verify`, `verify-chain`, `verify-bundle`, `inspect`, `digest`, `conformance`;
+  exit codes 0/1/2; never prints private keys; no issuing commands), **replay /
+  freshness helpers** (`createReplayGuard`, `checkFreshness`/`isFresh`, documented as
+  verifier policy), and `GOVERNANCE.md` / `CONTRIBUTING.md` / `ROADMAP.md` /
+  `CHANGELOG.md` / vectors README. Fixed two real 0.1.0 bugs: chain-level option
+  errors reported `index: 0` instead of `-1`; receipt hashing unwrapped a signed body
+  that legitimately carried extra `body`/`signature`-named members (now hashes the
+  complete body via `receiptBodyDigest`; wire format unchanged, regression vectors
+  added). **76 tests** pass, strict tsc clean; pre-release `v0.2.0-preview.1`.
+  Limits: still a proposed primitive (no independent implementation/audit/pilots,
+  not a standard); no key discovery/rotation/revocation, transparency/anchoring
+  protocol, trusted timestamps, privacy-preserving fingerprints, multi-approver/
+  threshold or delegation; schemas are structural only; replay guard process-local
+  by default; bundles verify with embedded keys (pins establish trust).
+- **Suite after the fourth pass:** **947 passing assertions / 10 credential-gated
+  skips / 67 test files** (64 files green, 3 skipped) — Omni itself unchanged in
+  this sub-pass.
 
 ## Simulated
 

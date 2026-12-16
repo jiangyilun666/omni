@@ -133,7 +133,7 @@ Electron 外壳：主窗口、mini 窗口、托盘、全局唤起键（`Ctrl+Alt
 
 - **起点**：从唯一的产品设计文档 `docs/spec/OMNI-V1.md` 开始（五轮评审；状态机用迁移表表达；六张状态图由表生成；漂移测试把文档里的每条边钉到代码上）。
 - **首个公开 alpha**：`1.0.0-alpha.1`（2026-12-13）——20 个文件、456 条断言。
-- **之后**：93 条跟踪的路线图项中有 80 条标记完成（另有 5 条带明确保留说明；8 条仍为部分完成或未开始）；测试增长到 **67 个测试文件、947 条通过断言**（另有 10 条需要真实凭据的断言被跳过，3 个文件受凭据门控）。已记录的修复包括**从安装版扫出的 14 个问题**、Electron 的 F4–F8 五个缺陷加真机运行中发现的五个缺陷，以及一条“假的 Gitea 连接”路径——现在会真正验证令牌。
+- **之后**：94 条跟踪的路线图项中有 81 条标记完成（另有 5 条带明确保留说明；8 条仍为部分完成或未开始）；测试增长到 **67 个测试文件、947 条通过断言**（另有 10 条需要真实凭据的断言被跳过，3 个文件受凭据门控）。已记录的修复包括**从安装版扫出的 14 个问题**、Electron 的 F4–F8 五个缺陷加真机运行中发现的五个缺陷，以及一条“假的 Gitea 连接”路径——现在会真正验证令牌。
 - **今天的代码与证据**：205 个源文件、约 5.80 万行；`tests/` 约 1.64 万行（67 个测试文件 + 辅助）；74 张截图；18 条路由；26 个意图；34 个风险目录动作；GitHub 11 + Notion 5 + Gitea 5 + OneBot 2 个动作；6 位员工；6 个技能；4 条流程；4 个模型条目；中英双语界面。
 - **真机核查**：Electron 真实二进制清单——**16 PASS / 0 FAIL / 4 NOT-VERIFIABLE-HERE**（Windows 11、Electron 33.4.11、125% 缩放），另有 36 条 mock-Electron 分支测试。4 条 N/V 是本机限制（物理按键、多显示器、自启注册表写入、系统通知展示）。
 - **运行质量门**：axe-core 18 条路由——**0 违规**；18 条路由——**0 console error**；测试——**947 通过 / 10 跳过**。
@@ -223,7 +223,7 @@ Omni 信任栈里的五个部分，现在已经作为独立、零依赖的开源
 - **[omni-model-sign](https://github.com/jiangyilun666/omni-model-sign)** —— 本地 AI 模型文件的来源签名：对 `omni-model-v1:<sha256>` 做 ECDSA P-256/SHA-256，提供 sign / verify / keygen 命令行与库。4 个测试用例，零依赖，Apache-2.0。
 - **[omni-connector-contract](https://github.com/jiangyilun666/omni-connector-contract)** —— 连接器协议与封闭错误词表、经过校验的 **Connector Action Manifest**（类型 / 风险 / 可逆性 / 出口 / 破坏性标记；21 种问题码），以及用于 TOCTOU 安全审批的 **审批指纹** 原语（`approvalMatches`、`assertApprovalMatches`）。30 个测试用例，零依赖，Apache-2.0。
 - **[omni-guard](https://github.com/jiangyilun666/omni-guard)** —— **任何 AI 工具调用栈都能接入的“信任守卫”补丁**：声明动作目录、包一层现有工具处理函数，即可获得固定顺序的守卫（急停 → 红线 → 出口/连接 → 权限 → 结构化自动批准规则 → 风险；未知动作默认按高风险/不可逆处理并需要审批，而急停、红线、权限、连接与出口条件可直接拦截）、有界试运行预览、绑定到精确参数指纹的人工审批（批准 / 拒绝 / 执行，带过期、一次性与 TOCTOU 复核）、可校验的哈希链脱敏审计，以及面向 OpenAI/Anthropic/MCP 风格工具调用的小型派发辅助。39 个测试用例，零依赖，Apache-2.0——定位是“大多数产品都能直接采用的更优解补丁”。
-- **[omni-receipt](https://github.com/jiangyilun666/omni-receipt)** —— **Agent Action Receipts（行动回执）**：便携、离线可验证、双签名的证明，记录一个 Agent 被授权做什么、实际做了什么——操作者、动作、资源、参数指纹、结果、可选的**审批人副署**（对精确参数签名，校验过期且 `approvedAt ≤ executedAt`）、签发方 ECDSA P-256/SHA-256 签名，以及可验证的回执链；使用 WebCrypto/JWK，可在浏览器与 Node 24 运行。37 个测试用例，零依赖，Apache-2.0。定位为 AI 委托责任层的一条开放新赛道/新原语。
+- **[omni-receipt](https://github.com/jiangyilun666/omni-receipt)** —— **Agent Action Receipts（行动回执）**（format v1，现已 0.2.0）：便携、离线可验证、双签名的证明，记录一个 Agent 被授权做什么、实际做了什么——操作者、动作、资源、参数指纹、结果、可选的**审批人副署**（对精确参数签名，校验过期且 `approvedAt ≤ executedAt`）、签发方 ECDSA P-256/SHA-256 签名，以及可验证的回执链；使用 WebCrypto/JWK，可在浏览器与 Node 24 运行。0.2.0 是“框架/规则”里程碑：**80 个一致性测试向量**（固定测试专用密钥、L1–L5 分级）、JSON Schema、**便携证明包**（内嵌公钥默认不被信任，只有与校验方 pin 匹配才 trusted）、参考 CLI（`keygen`/`verify`/`verify-chain`/`verify-bundle`/`inspect`/`digest`/`conformance`）、重放/新鲜度辅助，以及治理与路线图文档。76 个测试用例，零依赖，Apache-2.0。定位为 AI 委托责任层的一条开放新赛道/新原语——**尚不是被采用的标准**。
 
 五者都能在 Node ≥ 22.18 / 24 上原生运行 TypeScript 源码（`node --test`），并且提取/改编自守护 Omni 生产动作、连接器边界与本地模型信任边界的同一套代码。它们同样是预览（`0.1.x`），各自带有诚实的边界说明。
 
