@@ -133,10 +133,10 @@ Electron 外壳：主窗口、mini 窗口、托盘、全局唤起键（`Ctrl+Alt
 
 - **起点**：从唯一的产品设计文档 `docs/spec/OMNI-V1.md` 开始（五轮评审；状态机用迁移表表达；六张状态图由表生成；漂移测试把文档里的每条边钉到代码上）。
 - **首个公开 alpha**：`1.0.0-alpha.1`（2026-12-13）——20 个文件、456 条断言。
-- **之后**：97 条跟踪的路线图项中有 84 条标记完成（另有 5 条带明确保留说明；8 条仍为部分完成或未开始）；测试增长到 **69 个测试文件、955 条通过断言**（另有 10 条需要真实凭据的断言被跳过，3 个文件受凭据门控）。已记录的修复包括**从安装版扫出的 14 个问题**、Electron 的 F4–F8 五个缺陷加真机运行中发现的五个缺陷，以及一条“假的 Gitea 连接”路径——现在会真正验证令牌。
-- **今天的代码与证据**：206 个源文件、约 5.83 万行；`tests/` 约 1.68 万行（69 个测试文件 + 辅助）；74 张截图；18 条路由；26 个意图；34 个风险目录动作；GitHub 11 + Notion 5 + Gitea 5 + OneBot 2 个动作；6 位员工；6 个技能；4 条流程；4 个模型条目；中英双语界面。
+- **之后**：100 条跟踪的路线图项中有 87 条标记完成（另有 5 条带明确保留说明；8 条仍为部分完成或未开始）；测试增长到 **71 个测试文件、961 条通过断言**（另有 10 条需要真实凭据的断言被跳过，3 个文件受凭据门控）。已记录的修复包括**从安装版扫出的 14 个问题**、Electron 的 F4–F8 五个缺陷加真机运行中发现的五个缺陷，以及一条“假的 Gitea 连接”路径——现在会真正验证令牌。
+- **今天的代码与证据**：208 个源文件、约 5.87 万行；`tests/` 约 1.71 万行（71 个测试文件 + 辅助）；74 张截图；18 条路由；26 个意图；34 个风险目录动作；GitHub 11 + Notion 5 + Gitea 5 + OneBot 2 个动作；6 位员工；6 个技能；4 条流程；4 个模型条目；中英双语界面。
 - **真机核查**：Electron 真实二进制清单——**16 PASS / 0 FAIL / 4 NOT-VERIFIABLE-HERE**（Windows 11、Electron 33.4.11、125% 缩放），另有 36 条 mock-Electron 分支测试。4 条 N/V 是本机限制（物理按键、多显示器、自启注册表写入、系统通知展示）。
-- **运行质量门**：axe-core 18 条路由——**0 违规**；18 条路由——**0 console error**；测试——**955 通过 / 10 跳过**。
+- **运行质量门**：axe-core 18 条路由——**0 违规**；18 条路由——**0 console error**；测试——**961 通过 / 10 跳过**。
 
 我们把它称为 **Preview**，因为产品是真的，但还没做完：打磨、剩余路线图、用真实凭据做在线验证，以及在解冻之后的签名与打包。
 
@@ -149,7 +149,7 @@ Electron 外壳：主窗口、mini 窗口、托盘、全局唤起键（`Ctrl+Alt
 **本版本里真实存在（由自动化测试和/或真机运行验证）**
 
 - 策略内核、风险目录、审批快照 + TOCTOU、急停、自动批准规则限制、哈希链脱敏审计、AES-GCM 保险库、SSRF/传输边界、默认零网络、确定性规划器、窗口/托盘/热键/状态机、加密备份、带占位符的快捷指令、导出、回放、审计/时间线视图、i18n 对齐、可访问性（axe 0/18）、路由（0 console error）、性能预算。
-- **这一轮新增：** OneBot **本地图片与文件** 发送（字节只存在内存注册表、仅在这一次连接器调用中注入）并支持**重启恢复**（重新附加同一文件，校验 SHA-256）；**真正的流程引擎**（条件触发读取实时工作区指标，按顺序派发：员工任务 / 通知 / 经过正常策略与审批管线的连接器动作），并加入**自动重试/退避**、自动化页的 **“重复操作 → 建议自动化”**、**流程复制**（生成禁用的副本，克隆步骤且不带历史/计时器）、**流程编辑**（在向导中打开现有流程，保存时校验并保存为禁用的草稿供复核，审计 `flow.update`）与**如实的“立即运行”提示**（按运行记录显示成功/失败/暂停）；Electron 主进程的 **JSONL 持久审计日志**（重新校验哈希链、逐行 fsync、启动时对账、绝不拼接两条链）；历史页 **跨消息内容的会话搜索** 与 **批量导出**（Markdown 或 JSON，多选）；**任务导出包含该任务的审批记录**（`omni.task.v1`，可交给 `omni-receipt from-omni-task` 生成可验证回执包）；以及 **真实 OneBot 11 网关 e2e 验证脚本**（`pnpm test:e2e:onebot`，默认只读）与如实的验证记录。
+- **这一轮新增：** OneBot **本地图片与文件** 发送（字节只存在内存注册表、仅在这一次连接器调用中注入）并支持**重启恢复**（重新附加同一文件，校验 SHA-256）；**真正的流程引擎**（条件触发读取实时工作区指标，按顺序派发：员工任务 / 通知 / 经过正常策略与审批管线的连接器动作），并加入**自动重试/退避**、自动化页的 **“重复操作 → 建议自动化”**、**流程复制**（生成禁用的副本，克隆步骤且不带历史/计时器）、**流程编辑**（在向导中打开现有流程，保存时校验并保存为禁用的草稿供复核，审计 `flow.update`）与**如实的“立即运行”提示**（按运行记录显示成功/失败/暂停）；Electron 主进程的 **JSONL 持久审计日志**（重新校验哈希链、逐行 fsync、启动时对账、绝不拼接两条链）；历史页 **跨消息内容的会话搜索** 与 **批量导出**（Markdown 或 JSON，多选）；**任务导出包含该任务的审批记录**（`omni.task.v1`，可交给 `omni-receipt from-omni-task` 生成可验证回执包）；对话中基于真实状态的**工作复盘回答**（“本周复盘 / weekly review”：过去 7 天的任务、员工产出、审批、自动化运行、重复工作建议与下一步——不需要模型），以及新建流程向导里的**流程模板**（晨间收件箱简报、每周周报、待审批提醒、工作区备份——只预填可编辑草稿，试运行、复核、默认禁用仍保留）；以及空状态里的 **“Weekly review / 本周复盘”** 入口；兄弟项目 `omni-receipt` **0.4.0** 增加 checkpoint 一致性、签名密钥轮换与撤销列表；以及 **真实 OneBot 11 网关 e2e 验证脚本**（`pnpm test:e2e:onebot`，默认只读）与如实的验证记录。
 - GitHub / Notion / Gitea / OneBot 与模型适配器的**协议行为**已对**真实的本机回环 HTTP 替身**测试：断言鉴权头、错误映射，以及令牌绝不进入 URL、正文、错误或审计记录。
 - Electron 主进程（IPC、窗口、托盘、全局快捷键、safeStorage、单实例、自启路径、模型验证/下载、保存文件、系统通知处理）由 mock Electron 层测试，**并且**上述清单在一台真实 Windows 二进制上跑过。
 
@@ -165,7 +165,7 @@ Electron 外壳：主窗口、mini 窗口、托盘、全局唤起键（`Ctrl+Alt
 - 准备本预告期间**没有对 GitHub、Notion、Gitea、OneBot 或任何模型端点发起过真实在线调用**：这里没有真实凭据和本地模型服务。代码路径与协议测试是真的；带凭据的端到端运行（`pnpm test:e2e:github`、`pnpm test:e2e:model`）已备好，但缺少环境变量时按设计跳过。拿到第一次真实凭据运行后我们会公开报告结果。其中 OneBot **本地文件上传**（`upload_private_file` / `upload_group_file`）与 base64 图片段只对回环网关替身验证过，尚未对真实 NapCat/LLOneBot 网关验证。现在已提供真机验证脚本：`ONEBOT_BASE_URL=… pnpm test:e2e:onebot`（默认只做登录与好友/群探测，只有同时设置 `ONEBOT_TEST_FRIEND_ID` 与 `ONEBOT_E2E_SEND=1` 才会真正发送本地图片/文件）。它检查什么、不同网关的预期差异以及记录证据的规则见 `docs/ONEBOT-VERIFICATION.md`。
 - **本地附件只在内存中——但提供明确的重新附加恢复。** QQ 本地图片/文件从输入框读取、以不透明 id 注册并只注入该次连接器调用；计划、审批、审计与 localStorage 只携带 `{ id, name, mime, size, kind, sha256 }`。重启后任务详情会为待执行/失败的步骤显示“重新附加文件”；所选文件必须匹配名称、MIME、类型、大小与 SHA-256（不同文件会被 `ATT_HASH_MISMATCH` 拒绝）。不重新附加时步骤会如实失败（`CONN_ATTACHMENT_UNAVAILABLE`）；失败的高风险发送重试时需要重新审批。限制：图片 ≤ 5 MB（png/jpeg/webp），文件 ≤ 8 MB，且须在输入框允许的类型内。
 - **审计日志边界。** JSONL 日志（`userData/audit.jsonl`）只追加、在主进程重新校验并逐行 fsync；策略读取的仍是 localStorage。启动对账只接收严格有效且扩展了本地链的日志，绝不拼接分叉链；损坏或最后一行不完整会被报告，不会信任也不会自动修补。没有 SQLite、没有外部锚定；只对文件 fsync（Windows 无目录 fsync）；共享同一配置的两个窗口可能分叉（过期链会被拒绝而不是重置）。
-- **流程引擎边界。** 条件只读取实时工作区状态（`pending_approvals`、`active_tasks`、`queued_tasks`、`failed_tasks`、`unread_notifications`、`enabled_flows`）；“未读邮件”这类连接器指标不编造，直接为缺失。流程的 `connectorAction` 进入普通任务/审批/确认管线，一旦进入待审批就记为一次成功派发；任务仍可被拒绝或拦截。**已实现重试/退避**：失败的运行会按 `intervalMinutes`（1 分钟–24 小时）安排下一次自动尝试，直到该失败回合用完 `attempts` 次重试；成功、急停、自动暂停或用尽都会清除计时器，启用/恢复会重置回合。限制：重试由每秒 tick 驱动；尝试计数按回合而非累计。流程可以被复制和编辑：**编辑会校验内容并始终保存为禁用的草稿供复核**（`flow.update`，新动作有新的 step id、刷新权限快照、保留历史、重置失败/重试状态）；不支持直接编辑已启用的流程。
+- **流程引擎边界。** 条件只读取实时工作区状态（`pending_approvals`、`active_tasks`、`queued_tasks`、`failed_tasks`、`unread_notifications`、`enabled_flows`）；“未读邮件”这类连接器指标不编造，直接为缺失。流程的 `connectorAction` 进入普通任务/审批/确认管线，一旦进入待审批就记为一次成功派发；任务仍可被拒绝或拦截。**已实现重试/退避**：失败的运行会按 `intervalMinutes`（1 分钟–24 小时）安排下一次自动尝试，直到该失败回合用完 `attempts` 次重试；成功、急停、自动暂停或用尽都会清除计时器，启用/恢复会重置回合。限制：重试由每秒 tick 驱动；尝试计数按回合而非累计。流程可以被复制和编辑：**编辑会校验内容并始终保存为禁用的草稿供复核**（`flow.update`，新动作有新的 step id、刷新权限快照、保留历史、重置失败/重试状态）；不支持直接编辑已启用的流程。新建流程向导提供 4 个**模板**，只预填可编辑草稿（仍需试运行→复核→保存为禁用），员工类步骤使用第一位可用员工。**工作复盘**是确定性的本地计算：“本周”指滚动 7 天窗口，数字来自实时状态，重复工作建议沿用保守的 8 意图 / 3 次规则，不调用大模型、不做绩效评判。
 - **自动化建议是保守的提议。** 只考虑八种工作流意图（收件箱/PR/issue 整理、周报、Notion 同步、备份、清理、研究）、只统计最近 30 天内**成功的、人工发起的**任务（自动化生成的任务不计），阈值 3 次；已有任何流程（包括禁用的草稿）覆盖的意图不再建议。创建的是**禁用状态的草稿流程**（工作日 09:00，继承员工当前权限快照）——不会自动启用，且只考虑这份保守意图清单。
 - **Electron 只在单台主机上验证过**：Windows 11、Electron 33.4.11、单个 1920×1080 显示器、125% 缩放。macOS 与 Linux 目标有配置但从未在此构建或运行。
 - **没有签名安装包、没有自动更新、没有商业化打包。** 本地存在 Windows 便携构建（未签名），但**不附在这次预告里**；今天支持的运行方式是源码启动（`start.bat` / `pnpm dev` / `pnpm desktop`）。打包、签名、商业化是有意暂停的。
@@ -187,7 +187,7 @@ start.bat            # Windows 一键启动（desktop / web / prod / check）
 ./start.sh           # macOS / Linux 启动脚本
 ```
 
-去哪里查：`docs/ROADMAP-STATUS.md`（哪些已完成——每行旁边都有证据）、`docs/ELECTRON-VERIFICATION.md`（真机清单与逐行结论）、`docs/ONEBOT-VERIFICATION.md`（OneBot 回环验证与真实网关状态及运行方法）、`docs/ARCHITECTURE.md` / `docs/CONTRACTS.md` / `docs/DECISIONS.md`、`docs/spec/OMNI-V1.md`、`docs/generated/machines.md`、`docs/shots/`（74 张截图）、`CHANGELOG.md`（已实现 / 模拟 / 未验证 / 已知限制）、`tests/`（69 个测试文件 + 辅助）、`SECURITY.md`、`LICENSE`（Apache-2.0）。
+去哪里查：`docs/ROADMAP-STATUS.md`（哪些已完成——每行旁边都有证据）、`docs/ELECTRON-VERIFICATION.md`（真机清单与逐行结论）、`docs/ONEBOT-VERIFICATION.md`（OneBot 回环验证与真实网关状态及运行方法）、`docs/ARCHITECTURE.md` / `docs/CONTRACTS.md` / `docs/DECISIONS.md`、`docs/spec/OMNI-V1.md`、`docs/generated/machines.md`、`docs/shots/`（74 张截图）、`CHANGELOG.md`（已实现 / 模拟 / 未验证 / 已知限制）、`tests/`（71 个测试文件 + 辅助）、`SECURITY.md`、`LICENSE`（Apache-2.0）。
 
 ---
 
@@ -223,9 +223,9 @@ Omni 信任栈里的五个部分，现在已经作为独立、零依赖的开源
 - **[omni-model-sign](https://github.com/jiangyilun666/omni-model-sign)** —— 本地 AI 模型文件的来源签名：对 `omni-model-v1:<sha256>` 做 ECDSA P-256/SHA-256，提供 sign / verify / keygen 命令行与库。4 个测试用例，零依赖，Apache-2.0。
 - **[omni-connector-contract](https://github.com/jiangyilun666/omni-connector-contract)** —— 连接器协议与封闭错误词表、经过校验的 **Connector Action Manifest**（类型 / 风险 / 可逆性 / 出口 / 破坏性标记；21 种问题码），以及用于 TOCTOU 安全审批的 **审批指纹** 原语（`approvalMatches`、`assertApprovalMatches`）。30 个测试用例，零依赖，Apache-2.0。
 - **[omni-guard](https://github.com/jiangyilun666/omni-guard)** —— **任何 AI 工具调用栈都能接入的“信任守卫”补丁**：声明动作目录、包一层现有工具处理函数，即可获得固定顺序的守卫（急停 → 红线 → 出口/连接 → 权限 → 结构化自动批准规则 → 风险；未知动作默认按高风险/不可逆处理并需要审批，而急停、红线、权限、连接与出口条件可直接拦截）、有界试运行预览、绑定到精确参数指纹的人工审批（批准 / 拒绝 / 执行，带过期、一次性与 TOCTOU 复核）、可校验的哈希链脱敏审计，以及面向 OpenAI/Anthropic/MCP 风格工具调用的小型派发辅助。39 个测试用例，零依赖，Apache-2.0——定位是“大多数产品都能直接采用的更优解补丁”。
-- **[omni-receipt](https://github.com/jiangyilun666/omni-receipt)** —— **Agent Action Receipts（行动回执）**（format v1，现已 0.2.0）：便携、离线可验证、双签名的证明，记录一个 Agent 被授权做什么、实际做了什么——操作者、动作、资源、参数指纹、结果、可选的**审批人副署**（对精确参数签名，校验过期且 `approvedAt ≤ executedAt`）、签发方 ECDSA P-256/SHA-256 签名，以及可验证的回执链；使用 WebCrypto/JWK，可在浏览器与 Node 24 运行。0.2.0 建设了框架（**80 个一致性测试向量**、L1–L5 分级、JSON Schema、**便携证明包**（内嵌公钥默认不被信任，只有与校验方 pin 匹配才 trusted）、参考 CLI、重放/新鲜度辅助、治理与路线图文档）。**0.3.0 增加交叉证据与锚定：** 一个**独立的 Node/OpenSSL 验证器**（自带规范化 JSON、SHA-256 与 ECDSA 路径）同样通过全部 80 个向量；**签名链检查点**（可信 checkpoint 可检测截断/分叉，但不意味着透明日志）；以及 **Omni 任务导出桥**——`omni-receipt from-omni-task` 把已结算步骤、审批与时间戳映射成可验证回执包（由桥基于导出记录副署；Omni 本身并未在行动时签名）。102 个测试用例，零依赖，Apache-2.0。仍是开放的提议性原语——**尚不是被采用的标准，未经独立审计**。
+- **[omni-receipt](https://github.com/jiangyilun666/omni-receipt)** —— **Agent Action Receipts（行动回执）**（format v1，现已 0.4.0）：便携、离线可验证、双签名的证明，记录一个 Agent 被授权做什么、实际做了什么——操作者、动作、资源、参数指纹、结果、可选的**审批人副署**（对精确参数签名，校验过期且 `approvedAt ≤ executedAt`）、签发方 ECDSA P-256/SHA-256 签名，以及可验证的回执链；使用 WebCrypto/JWK，可在浏览器与 Node 24 运行。0.2.0 建设了框架（JSON Schema、**便携证明包**（内嵌公钥默认不被信任，只有与校验方 pin 匹配才 trusted）、参考 CLI、重放/新鲜度辅助、治理文档）；0.3.0 增加了**独立 Node/OpenSSL 验证器**、**签名链检查点**与 **Omni 任务导出桥**（`from-omni-task`）。**0.4.0 增加生命周期与锚定一致性：** **checkpoint-v1 一致性套件（50 个用例）**，两条实现路径现在都通过 **80 receipt-v1 + 50 checkpoint-v1 = 130 个用例**；**签名密钥轮换声明**（旧密钥认可新密钥，从 pin 的根密钥沿链校验，不撤销旧密钥也不改写回执）；**签名撤销列表**（针对回执/审批/密钥，需 pin 的撤销方公钥与新鲜度策略，校验方必须从可信渠道获得当前列表；没有在线状态查询/透明日志）；CLI 的锚定/生命周期命令（`checkpoint create/verify-checkpoint`、`verify-chain/verify-bundle --checkpoint`、`rotation *`、`revocation *`、`check-revocation`）；6 份 JSON Schema；**144 个测试用例**，零依赖，Apache-2.0。仍是开放的提议性原语——**尚不是被采用的标准，未经独立审计**。
 
-五者都能在 Node ≥ 22.18 / 24 上原生运行 TypeScript 源码（`node --test`），并且提取/改编自守护 Omni 生产动作、连接器边界与本地模型信任边界的同一套代码。它们同样是预览（`0.1.x`/`0.3.x`），各自带有诚实的边界说明。
+五者都能在 Node ≥ 22.18 / 24 上原生运行 TypeScript 源码（`node --test`），并且提取/改编自守护 Omni 生产动作、连接器边界与本地模型信任边界的同一套代码。它们同样是预览（`0.1.x`–`0.4.x`），各自带有诚实的边界说明。
 
 ## 9. 参与这个 Preview
 

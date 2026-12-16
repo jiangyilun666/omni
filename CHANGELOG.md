@@ -332,6 +332,50 @@ This changelog has exactly four sections:
   third-party implementation/audit; still not a standard.
 - **Suite after the fifth pass:** **955 passing assertions / 10 credential-gated
   skips / 69 test files** (66 files green, 3 skipped).
+- **Weekly work review in chat (2026-12-16, sixth pass).** New
+  `src/core/chat/review.ts` (`buildWeeklyReview`) computes a grounded, local review
+  of the **last 7 days** from live state: completed/failed/cancelled tasks, open and
+  awaiting-input tasks, per-employee output, approvals decided/pending, automation
+  runs and enabled/auto-paused flows, repeat-work suggestions (existing conservative
+  rule, 7-day window, threshold 3) and a prioritized next step. The router adds
+  `{kind:'review'}` with Chinese/English phrases, guarded so “write/generate a
+  weekly summary/report” remains real work; `store.reviewAnswer()` returns a notice
+  with plain text, action chips (approvals/tasks/flows/backup), pending approval ids
+  and failed/open task ids. 12 new `chat.review.*` en/zh keys plus the `chat.anchorReview` empty-state chip (shown as “Weekly review”); 4 checks in `tests/weekly-review.test.ts`. Deterministic and local — no LLM narrative, no
+  performance scoring; “本周” means a rolling 7-day window. Real-browser probe
+  confirmed the reply and chips with 0 console errors.
+- **Flow templates (2026-12-16, sixth pass).** `src/features/flows/templates.ts`
+  provides four one-click starting points for the new-flow wizard — Morning inbox
+  brief, Weekly report, Approval reminder, Workspace backup — that only prefill the
+  editable draft (name, trigger, actions; first available employee for agent steps).
+  Permissions, dry-run, review and disabled-by-default saving are unchanged. 8 new
+  en/zh keys; 2 checks in `tests/flow-templates.test.ts`; real-browser probe filled
+  the Weekly report template (custom cron `0 18 * * 5`) with 0 console errors.
+- **`omni-receipt` 0.4.0 — lifecycle & anchoring conformance (2026-12-16, sixth
+  pass).** Added a **checkpoint-v1 conformance suite** (**50 cases / 34 fixtures**,
+  test-only keys, valid/tamper/pin/freshness/issuance/truncation/fork/chain-mismatch/
+  malformed), `runCheckpointConformanceVectors`/`runAllConformanceSuites`, CLI
+  `conformance --suite receipt-v1|checkpoint-v1|all`, and an independent Node/OpenSSL
+  checkpoint implementation — **both implementation paths pass 80 receipt-v1 + 50
+  checkpoint-v1 = 130 cases** (compared case-by-case). Added **signed key-rotation
+  statements** (old key endorses a new key; `resolveRotatedKey` walks from a pinned
+  root; rejects cycles/branches/gaps/not-yet-effective; does not revoke or rewrite),
+  **signed revocation lists** (receipt/approval/key entries; pinned revoker key;
+  `nextUpdateAt`/`maxAgeMs` freshness; no online status/transparency log — stale
+  lists are a risk), and CLI lifecycle/anchoring commands (`checkpoint create`,
+  `verify-checkpoint`, `verify-chain/verify-bundle --checkpoint --checkpoint-key`,
+  `rotation create`, `verify-rotation`, `revocation create`, `verify-revocation`,
+  `check-revocation`; private keys never printed, rejected in public positions).
+  **6 JSON Schemas**; **144 tests** pass, strict tsc clean; format v1 frozen;
+  pre-release `v0.4.0-preview.1`. Limits: same-author cross-crypto-stack evidence
+  only (no third-party implementation/audit/pilots, not a standard); rotation cannot
+  prove the old key was uncompromised; revocation needs a trusted current list and
+  pinned revoker keys; freshness policy is the verifier's job; no key discovery,
+  transparency log/witnesses, trusted timestamps, threshold approvals or
+  privacy-preserving fingerprints.
+- **Suite after the sixth pass:** **961 passing assertions / 10 credential-gated
+  skips / 71 test files** (68 files green, 3 skipped) — Omni suite unchanged by the
+  omni-receipt 0.4 sub-pass.
 
 ## Simulated
 

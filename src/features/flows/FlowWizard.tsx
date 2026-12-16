@@ -21,6 +21,7 @@ import {
   presetForCron,
   upcomingRuns,
 } from './flow-utils';
+import { FLOW_TEMPLATE_IDS, buildFlowTemplateDraft, type FlowTemplateId } from './templates';
 
 type TriggerKind = 'schedule' | 'condition';
 type DryRunPhase = 'idle' | 'running' | 'done';
@@ -207,6 +208,29 @@ export function FlowWizard({ open, agents, snapshot, editing = null, onClose, on
   const runDryRun = () => {
     setDryRun('running');
     window.setTimeout(() => setDryRun('done'), 900);
+  };
+
+  const applyTemplate = (templateId: FlowTemplateId) => {
+    const draft = buildFlowTemplateDraft(templateId, (key, params) => t(key, params), agents);
+    if (!draft) return;
+    setName(draft.name);
+    setTriggerKind(draft.trigger.kind);
+    if (draft.trigger.kind === 'schedule') {
+      const cron = draft.trigger.cron;
+      const presetMatch = presetForCron(cron);
+      setPresetId(presetMatch?.id ?? CRON_PRESETS[2]?.id ?? 'weekdays9');
+      setCronMode(presetMatch ? 'preset' : 'custom');
+      setCustomCron(cron);
+    } else {
+      setCondition(draft.trigger.expression);
+      setConnector(draft.trigger.connector);
+      setPresetId(CRON_PRESETS[2]?.id ?? 'weekdays9');
+      setCronMode('preset');
+      setCustomCron('0 9 * * 1-5');
+    }
+    setActions(draft.actions);
+    setParamsText({});
+    setStep(1);
   };
 
   const finish = () => {
@@ -781,6 +805,25 @@ export function FlowWizard({ open, agents, snapshot, editing = null, onClose, on
                 placeholder={t('flows.namePlaceholder')}
               />
             </Field>
+            {!editing ? (
+              <div className="stack" style={{ gap: 'var(--sp-2)' }}>
+                <span className="field__label">{t('flows.templates')}</span>
+                <div className="row row-gap-2 wrap">
+                  {FLOW_TEMPLATE_IDS.map((templateId) => (
+                    <Button
+                      key={templateId}
+                      size="sm"
+                      variant="ghost"
+                      icon="i-sparkle"
+                      onClick={() => applyTemplate(templateId)}
+                    >
+                      {t(`flows.template.${templateId}`)}
+                    </Button>
+                  ))}
+                </div>
+                <span className="fs-xs subtle">{t('flows.templatesHint')}</span>
+              </div>
+            ) : null}
             <div className="stack" style={{ gap: 'var(--sp-2)' }}>
               <span className="field__label">{t('flows.triggerType')}</span>
               <Segmented

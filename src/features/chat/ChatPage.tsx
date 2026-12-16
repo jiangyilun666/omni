@@ -29,6 +29,7 @@ const SUGGESTIONS = ['reviewPr', 'triageInbox', 'weeklyReport', 'research', 'bac
 const EXPLORE: { prompt: string; labelKey: string; icon: IconId }[] = [
   { prompt: 'what can you do', labelKey: 'chat.anchorWhat', icon: 'i-sparkle' },
   { prompt: 'who are you', labelKey: 'chat.anchorWho', icon: 'i-user' },
+  { prompt: '本周复盘', labelKey: 'chat.anchorReview', icon: 'i-file' },
   { prompt: '新人须知', labelKey: 'chat.anchorBriefing', icon: 'i-help' },
 ];
 

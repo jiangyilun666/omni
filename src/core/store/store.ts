@@ -41,6 +41,7 @@ import type {
 import type { SendResult } from '../machines/engine';
 import { BackupError, buildBackupSnapshot, openBackup, sealBackup, type BackupErrorCode } from './backup';
 import { buildDigest } from '../chat/digest';
+import { buildWeeklyReview } from '../chat/review';
 import { fillShortcutPrompt, hasUnfilledPlaceholders } from '../chat/shortcuts';
 import { safeAuditVerdict, sanitizeHydratedState, type RecoveryMode } from './hydrate';
 import { agentMachine, defaultAgentCtx } from '../machines/agent';
@@ -1197,6 +1198,18 @@ export class OmniStore {
     };
   }
 
+  private reviewAnswer() {
+    const data = buildWeeklyReview(this.state, (key, params) => this.t(key, params));
+    const actions: ChatAction[] = data.actions.map((action) => ({ id: action.id, kind: action.kind, labelKey: action.labelKey }));
+    return {
+      meta: 'notice' as const,
+      content: data.plain,
+      ...(actions.length > 0 ? { actions } : {}),
+      ...(data.approvalIds.length > 0 ? { approvalIds: data.approvalIds } : {}),
+      ...(data.taskIds.length > 0 ? { taskIds: data.taskIds } : {}),
+    };
+  }
+
   private explainAnswer() {
     const sessionId = this.state.ui.selectedSessionId;
     const tasks = this.state.tasks;
@@ -1492,6 +1505,8 @@ export class OmniStore {
         return this.statusAnswer(route.id);
       case 'briefing':
         return this.briefingAnswer();
+      case 'review':
+        return this.reviewAnswer();
       case 'nextStep':
         return this.nextStepAnswer();
       case 'explain':

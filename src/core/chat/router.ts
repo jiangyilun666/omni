@@ -46,6 +46,7 @@ export type RouteRef =
   | { kind: 'status'; id: StatusId }
   /** Local, grounded answers about the current workspace (no model required). */
   | { kind: 'briefing' }
+  | { kind: 'review' }
   | { kind: 'nextStep' }
   | { kind: 'explain' }
   | { kind: 'find'; query: string }
@@ -490,6 +491,12 @@ const BRIEFING_PHRASES = [
   'overview of today', 'give me a briefing',
 ];
 
+const REVIEW_PHRASES = [
+  '本周复盘', '本周总结', '这周复盘', '这周总结', '周复盘', '周总结', '本周工作', '这周做了什么',
+  '本周做了什么', '这周干了什么', '工作总结', '工作复盘', 'weekly review', 'weekly summary',
+  'week in review', 'how was my week', 'what did i do this week', 'review my week',
+];
+
 const WRITE_GUARD = /(写|撰写|生成|制作|发一?份|发送|导出|\bwrite\b|\bgenerate\b|\bcreate\b|\bsend\b|\bexport\b)/i;
 const WORK_CONTEXT = /(任务|计划|审批|消息|发送|发出去|通过|执行|qq|微信|notion|邮件|失败|拦截|拦截|权限|红线|失败|blocked|approval|approve|failed|waiting|stuck|paused|not sent|denied|red line|todo|work)/i;
 
@@ -505,6 +512,10 @@ export function localAssistantOf(text: string): RouteRef | null {
 
   if (NEXT_STEP_PHRASES.some((phrase) => lowered.includes(phrase)) && !WRITE_GUARD.test(raw)) {
     return { kind: 'nextStep' };
+  }
+
+  if (REVIEW_PHRASES.some((phrase) => lowered.includes(phrase)) && !WRITE_GUARD.test(raw)) {
+    return { kind: 'review' };
   }
 
   if (BRIEFING_PHRASES.some((phrase) => lowered.includes(phrase)) && !WRITE_GUARD.test(raw)) {
