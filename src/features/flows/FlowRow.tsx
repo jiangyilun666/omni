@@ -7,7 +7,7 @@ import { AutoPauseNotice } from './FlowStatusNotice';
 import { FLOW_FAILURE_THRESHOLD } from '../../core/engine/flows';
 import { formatFuture, statusTone, triggerHeadline, triggerKindLabel } from './flow-utils';
 
-export type FlowAction = 'run' | 'enable' | 'pause' | 'resume' | 'disable' | 'delete';
+export type FlowAction = 'run' | 'enable' | 'pause' | 'resume' | 'disable' | 'duplicate' | 'delete';
 
 export interface FlowRowProps {
   flow: Flow;
@@ -105,6 +105,12 @@ export function FlowRow({ flow, selected, drift, onSelect, onAction }: FlowRowPr
         <Dropdown
           label={t('flows.moreActions', { name: seedLabel(flow.name, t) })}
           items={[
+            {
+              id: 'duplicate',
+              label: t('flows.duplicate'),
+              icon: 'i-copy',
+              onSelect: () => onAction('duplicate'),
+            },
             {
               id: 'delete',
               label: t('flows.delete'),

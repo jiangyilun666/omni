@@ -42,7 +42,7 @@ switches you to the web build.
 ```
 pnpm install
 pnpm dev        # preview shell on http://127.0.0.1:4726
-pnpm test       # 945 passing assertions (+10 credential-gated checks skipped in CI)
+pnpm test       # 947 passing assertions (+10 credential-gated checks skipped in CI)
 pnpm build      # production bundle
 pnpm desktop    # Electron shell (requires `pnpm add -D electron`; see docs)
 ```

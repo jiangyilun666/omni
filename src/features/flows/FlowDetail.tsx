@@ -101,6 +101,9 @@ export function FlowDetail({ flow, agents, drift, onAction }: FlowDetailProps) {
         >
           {t('flows.disable')}
         </Button>
+        <Button size="sm" variant="secondary" icon="i-copy" onClick={() => onAction('duplicate')}>
+          {t('flows.duplicate')}
+        </Button>
         <Button size="sm" variant="danger-ghost" icon="i-trash" onClick={() => onAction('delete')}>
           {t('flows.delete')}
         </Button>

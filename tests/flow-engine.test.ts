@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OmniStore } from '../src/core/store/store';
 import { flowMetrics, validateFlowStep } from '../src/core/engine/flows';
 import type { FlowStep } from '../src/core/types';
+import '../src/features/flows/messages';
 
 const makeStore = () => new OmniStore({ persist: false, now: Date.now() });
 const HOUR = 60 * 60 * 1000;
@@ -366,5 +367,67 @@ describe('flow retry / backoff', () => {
     flow = store.state.flows.find((entry) => entry.id === id);
     expect(flow?.status).toBe('enabled');
     expect(flow?.failureStreak).toBe(0);
+  });
+});
+
+describe('flow duplicate and run feedback', () => {
+  it('duplicates a flow into a disabled draft with cloned actions and no history or timers', () => {
+    const store = makeStore();
+    const sourceId = 'flow-morning';
+    const before = store.state.flows.find((entry) => entry.id === sourceId);
+    expect(before).toBeTruthy();
+    store.state.flows = store.state.flows.map((entry) =>
+      entry.id === sourceId ? { ...entry, failureStreak: 2, retryAt: Date.now() + 60_000, retryAttempt: 1 } : entry,
+    );
+    const copyId = store.duplicateFlow(sourceId);
+    expect(copyId).toBeTruthy();
+    expect(copyId).not.toBe(sourceId);
+    const copy = store.state.flows.find((entry) => entry.id === copyId);
+    const original = store.state.flows.find((entry) => entry.id === sourceId);
+    expect(copy).toMatchObject({ name: `${original?.name} (copy)`, status: 'disabled', enabled: false, failureStreak: 0, runs: [] });
+    expect(copy?.lastRun).toBeUndefined();
+    expect(copy?.nextRun).toBeUndefined();
+    expect(copy?.retryAt).toBeUndefined();
+    expect(copy?.retryAttempt).toBeUndefined();
+    expect(copy?.autoPauseReason).toBeUndefined();
+    expect(copy?.trigger).toEqual(original?.trigger);
+    expect(copy?.retryPolicy).toEqual(original?.retryPolicy);
+    expect(copy?.permissionSnapshot).toEqual(original?.permissionSnapshot);
+    expect(copy?.actions).toHaveLength(original?.actions.length ?? 0);
+    copy?.actions.forEach((action, index) => {
+      const sourceAction = original?.actions[index];
+      expect(action.id).not.toBe(sourceAction?.id);
+      expect(action).toMatchObject({ kind: sourceAction?.kind, agentId: sourceAction?.agentId, intentId: sourceAction?.intentId });
+      expect(action.params).toEqual(sourceAction?.params);
+      expect(action.params).not.toBe(sourceAction?.params);
+    });
+    // The original keeps its history, failure episode and pending retry.
+    expect(original?.failureStreak).toBe(2);
+    expect(original?.retryAttempt).toBe(1);
+    expect(original?.runs.length).toBeGreaterThan(0);
+    expect(original?.status).toBe('enabled');
+    expect(store.state.audit.at(-1)).toMatchObject({ action: 'flow.create', resource: copyId, result: 'success' });
+    expect(store.duplicateFlow('no-such-flow')).toBeNull();
+  });
+
+  it('runFlowNow returns the recorded result (success / failed / paused) or null when not enabled', () => {
+    const store = makeStore();
+    expect(store.runFlowNow('flow-weekly')).toBeNull(); // seeded flow is disabled
+    expect(store.runFlowNow('missing-flow')).toBeNull();
+
+    const okId = createFlow(store, { name: 'OK notify', actions: [{ id: 'a1', kind: 'notify', params: { title: 'ok' } }] });
+    expect(store.runFlowNow(okId)).toBe('success');
+
+    const failId = createFlow(store, {
+      name: 'Failing send',
+      actions: [{ id: 'a1', kind: 'connectorAction', agentId: 'agent-leo', connector: 'github', action: 'issue.close', params: { repo: 'acme/omni-web' } }],
+    });
+    expect(store.runFlowNow(failId)).toBe('failed');
+
+    // A flow enabled while the emergency stop is active can be triggered manually and
+    // must record `paused` instead of running its actions.
+    store.engageEStop();
+    const pausedId = createFlow(store, { name: 'Paused notify', actions: [{ id: 'a1', kind: 'notify', params: { title: 'paused' } }] });
+    expect(store.runFlowNow(pausedId)).toBe('paused');
   });
 });

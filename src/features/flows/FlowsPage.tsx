@@ -59,10 +59,13 @@ export default function FlowsPage() {
 
   const act = (flow: Flow, action: FlowAction) => {
     switch (action) {
-      case 'run':
-        store.runFlowNow(flow.id);
-        toast.push({ message: t('flows.runDone'), tone: 'success' });
+      case 'run': {
+        const result = store.runFlowNow(flow.id);
+        if (result === 'success') toast.push({ message: t('flows.runDone'), tone: 'success' });
+        else if (result === 'failed') toast.push({ message: t('flows.runFailedToast'), tone: 'danger' });
+        else if (result === 'paused') toast.push({ message: t('flows.runPausedToast'), tone: 'warn' });
         break;
+      }
       case 'enable':
         store.setFlowStatus(flow.id, 'enable');
         toast.push({ message: t('flows.enabledToast'), tone: 'success' });
@@ -83,6 +86,14 @@ export default function FlowsPage() {
         store.setFlowStatus(flow.id, 'disable');
         toast.push({ message: t('flows.disabledToast'), tone: 'neutral' });
         break;
+      case 'duplicate': {
+        const id = store.duplicateFlow(flow.id);
+        if (id) {
+          setSelectedId(id);
+          toast.push({ message: t('flows.duplicated'), tone: 'success' });
+        }
+        break;
+      }
       case 'delete':
         setDeleteId(flow.id);
         break;

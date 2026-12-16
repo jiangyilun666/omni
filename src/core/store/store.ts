@@ -3664,11 +3664,37 @@ export class OmniStore {
     });
   }
 
-  runFlowNow(flowId: string): void {
+  /** Run a flow immediately; returns the recorded result (null when it cannot run). */
+  runFlowNow(flowId: string): FlowRun['result'] | null {
     const flow = this.state.flows.find((entry) => entry.id === flowId);
-    if (!flow || flow.status !== 'enabled') return;
+    if (!flow || flow.status !== 'enabled') return null;
     this.executeFlow(flow, 'manual', Date.now(), 'you', false);
+    const result = this.state.flows.find((entry) => entry.id === flowId)?.runs[0]?.result ?? null;
     this.touch();
+    return result;
+  }
+
+  /**
+   * Duplicate a flow as a disabled draft. The trigger, cloned actions (fresh step ids),
+   * permission snapshot and retry policy are copied; run history, failure streak,
+   * auto-pause state and scheduled/retry timers are not. The original is untouched.
+   */
+  duplicateFlow(flowId: string): string | null {
+    const source = this.state.flows.find((entry) => entry.id === flowId);
+    if (!source) return null;
+    return this.createFlow({
+      name: `${source.name} (${this.t('flows.copySuffix')})`,
+      trigger: { ...source.trigger },
+      actions: source.actions.map((action) => ({
+        ...action,
+        id: makeId('step'),
+        params: { ...action.params },
+      })),
+      permissionInherit: source.permissionInherit,
+      permissionSnapshot: [...source.permissionSnapshot],
+      retryPolicy: { ...source.retryPolicy },
+      ...(source.descriptionKey ? { descriptionKey: source.descriptionKey } : {}),
+    });
   }
 
   /** "Repeated work → propose automation": repeated succeeded workflows not yet automated. */

@@ -255,6 +255,18 @@ This changelog has exactly four sections:
   yet.
 - **Suite at the end of this pass:** **945 passing assertions / 10 credential-gated
   skips / 67 test files** (64 files green, 3 skipped).
+- **Flow duplicate + honest Run-now feedback (2026-12-16, third pass).**
+  `store.duplicateFlow()` creates a disabled copy (`name (copy)`, cloned
+  trigger/actions with fresh step ids, copied permissions/retry policy, no history,
+  failure streak, auto-pause state or timers) and audits `flow.create`; both FlowRow
+  and FlowDetail offer **Duplicate**, and selecting the copy happens in FlowsPage.
+  `store.runFlowNow()` now returns the recorded result (`success`/`failed`/`paused`)
+  or `null`, and FlowsPage picks its toast from that result instead of always
+  reporting success (new en/zh keys for failed/paused/duplicate/copy suffix).
+  2 new checks in `tests/flow-engine.test.ts`. Still no full flow-editing UI beyond
+  duplicate.
+- **Suite after the third pass:** **947 passing assertions / 10 credential-gated
+  skips / 67 test files** (64 files green, 3 skipped).
 
 ## Simulated
 
