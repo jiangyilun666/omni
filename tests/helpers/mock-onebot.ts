@@ -122,6 +122,26 @@ export async function startMockOneBot(): Promise<MockOneBot> {
       send(200, { status: 'ok', retcode: 0, data: { message_id: 502 } });
       return;
     }
+    if (path === '/upload_private_file' || path === '/upload_group_file') {
+      if (state.sendMode === 'http-500') {
+        send(500, { status: 'failed', retcode: 1500, message: 'internal error' });
+        return;
+      }
+      if (state.sendMode === 'failed') {
+        send(200, { status: 'failed', retcode: 1200, message: 'gateway refused' });
+        return;
+      }
+      const targetKey = path === '/upload_private_file' ? 'user_id' : 'group_id';
+      const body = json ?? {};
+      const file = typeof body.file === 'string' ? body.file : '';
+      const name = typeof body.name === 'string' ? body.name : '';
+      if (!file.startsWith('base64://') || body[targetKey] === undefined || !name) {
+        send(200, { status: 'failed', retcode: 1400, message: 'bad upload request' });
+        return;
+      }
+      send(200, { status: 'ok', retcode: 0, data: { file_id: path === '/upload_private_file' ? 'mock-file-private' : 'mock-file-group' } });
+      return;
+    }
     if (path === '/send_private_msg') {
       if (state.sendMode === 'http-500') {
         send(500, { status: 'failed', retcode: 1500, message: 'internal error' });

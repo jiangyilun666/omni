@@ -35,6 +35,12 @@ const TIMEOUT_MS = 8_000;
 const MAX_BYTES = 256 * 1024;
 const MAX_ERROR_TEXT = 200;
 const MAX_MESSAGE_CHARS = 2000;
+/** Base64 size bounds mirror the local attachment registry (5 MB images / 8 MB files). */
+const MAX_IMAGE_BASE64_CHARS = Math.ceil((5 * 1024 * 1024 / 3) * 4) + 4;
+const MAX_FILE_BASE64_CHARS = Math.ceil((8 * 1024 * 1024 / 3) * 4) + 4;
+const LOCAL_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const MAX_FILE_NAME_CHARS = 120;
 
 export const ONEBOT_CONNECTOR_ACTIONS: readonly string[] = ['friend.find', 'message.send'];
 const SUPPORTED = new Set(ONEBOT_CONNECTOR_ACTIONS);
@@ -297,36 +303,172 @@ export class OneBotConnector implements ConnectorAdapter {
 
     const messageRaw = asString(request.params.message);
     const imageRaw = asString(request.params.imageUrl);
+    const imageBase64Raw = asString(request.params.imageBase64);
+    const imageMime = (asString(request.params.imageMime) ?? '').toLowerCase();
+    const fileBase64Raw = asString(request.params.fileBase64);
+    const fileNameRaw = asString(request.params.fileName);
     if (imageRaw !== null) {
-      // Only a plain http(s) image URL is supported here; local paths and base64 are
-      // deliberately out of scope (they would let a prompt read arbitrary local files
-      // through the gateway).
+      // Only a plain http(s) image URL is accepted here; local files come in as base64
+      // from the composer registry, never as arbitrary paths or URLs built from prompts.
       if (!/^https?:\/\//i.test(imageRaw) || imageRaw.length > 2048 || /[\s\u0000-\u001f]/.test(imageRaw)) {
         return failure(request.action, request.resource, 'CONN_BAD_RESPONSE', { reason: 'invalid-image-url' });
       }
     }
-    if (!messageRaw && imageRaw === null) {
+    if (imageBase64Raw !== null) {
+      if (imageRaw !== null || fileBase64Raw !== null) {
+        return failure(request.action, request.resource, 'CONN_BAD_RESPONSE', { reason: 'ambiguous-media' });
+      }
+      if (
+        imageBase64Raw.length === 0 ||
+        imageBase64Raw.length > MAX_IMAGE_BASE64_CHARS ||
+        !BASE64.test(imageBase64Raw) ||
+        !LOCAL_IMAGE_MIMES.has(imageMime)
+      ) {
+        return failure(request.action, request.resource, 'CONN_BAD_RESPONSE', { reason: 'invalid-image-data' });
+      }
+    }
+    if (fileBase64Raw !== null) {
+      if (imageRaw !== null || imageBase64Raw !== null) {
+        return failure(request.action, request.resource, 'CONN_BAD_RESPONSE', { reason: 'ambiguous-media' });
+      }
+      if (fileBase64Raw.length === 0 || fileBase64Raw.length > MAX_FILE_BASE64_CHARS || !BASE64.test(fileBase64Raw)) {
+        return failure(request.action, request.resource, 'CONN_BAD_RESPONSE', { reason: 'invalid-file-data' });
+      }
+      if (
+        fileNameRaw === null ||
+        fileNameRaw.length === 0 ||
+        fileNameRaw.length > MAX_FILE_NAME_CHARS ||
+        /[\\/\u0000-\u001f]/.test(fileNameRaw)
+      ) {
+        return failure(request.action, request.resource, 'CONN_BAD_RESPONSE', { reason: 'invalid-file-name' });
+      }
+    }
+    const isLocalImage = imageBase64Raw !== null;
+    const isLocalFile = fileBase64Raw !== null;
+    if (!messageRaw && imageRaw === null && !isLocalImage && !isLocalFile) {
       return failure(request.action, request.resource, 'CONN_BAD_RESPONSE', { reason: 'message-required' });
     }
     const message = messageRaw ? messageRaw.slice(0, MAX_MESSAGE_CHARS) : null;
-    // OneBot 11 message segments: text (optional) + image by URL. Sent as an array so the
-    // gateway does not have to parse CQ escape codes; the URL is the user's own.
-    const payload: unknown = imageRaw
+
+    /* ------------------------------------------------------------ local file */
+    if (isLocalFile) {
+      const fileName = fileNameRaw as string;
+      const fileField = `base64://${fileBase64Raw}`;
+      if (isGroup) {
+        const found = await resolveGroup();
+        if (!found.ok) return found.result;
+        const groupId = found.groupId;
+        const uploadBody = /^\d+$/.test(groupId)
+          ? { group_id: Number(groupId), file: fileField, name: fileName }
+          : { group_id: groupId, file: fileField, name: fileName };
+        const uploaded = await callGateway(transport, base, '/upload_group_file', uploadBody, token);
+        if (!uploaded.ok) {
+          return failure(request.action, request.resource, uploaded.errorCode ?? 'CONN_BAD_RESPONSE', {
+            ...(uploaded.detail ? { detail: uploaded.detail } : {}),
+          });
+        }
+        let captionId: unknown;
+        if (message) {
+          const captionBody: Record<string, unknown> = /^\d+$/.test(groupId)
+            ? { group_id: Number(groupId), message }
+            : { group_id: groupId, message };
+          const caption = await callGateway(transport, base, '/send_group_msg', captionBody, token);
+          if (!caption.ok) {
+            return failure(request.action, request.resource, caption.errorCode ?? 'CONN_BAD_RESPONSE', {
+              file: true,
+              caption: false,
+              ...(caption.detail ? { detail: caption.detail } : {}),
+            });
+          }
+          captionId = asRecord(caption.data)?.message_id;
+        }
+        return {
+          ok: true,
+          status: 200,
+          data: {
+            target: targetClean,
+            group_id: groupId,
+            group: true,
+            file: true,
+            file_name: fileName,
+            ...(message ? { message } : {}),
+            ...(captionId !== undefined ? { message_id: captionId } : {}),
+          },
+          summary: { action: request.action, target: targetClean, group: true, sent: true, file: true, ...(message ? { caption: true } : {}) },
+        };
+      }
+      const found = await resolveFriend();
+      if (!found.ok) return found.result;
+      const userId = found.userId;
+      const uploadBody = /^\d+$/.test(userId)
+        ? { user_id: Number(userId), file: fileField, name: fileName }
+        : { user_id: userId, file: fileField, name: fileName };
+      const uploaded = await callGateway(transport, base, '/upload_private_file', uploadBody, token);
+      if (!uploaded.ok) {
+        return failure(request.action, request.resource, uploaded.errorCode ?? 'CONN_BAD_RESPONSE', {
+          ...(uploaded.detail ? { detail: uploaded.detail } : {}),
+        });
+      }
+      let captionId: unknown;
+      if (message) {
+        const captionBody: Record<string, unknown> = /^\d+$/.test(userId)
+          ? { user_id: Number(userId), message }
+          : { user_id: userId, message };
+        const caption = await callGateway(transport, base, '/send_private_msg', captionBody, token);
+        if (!caption.ok) {
+          return failure(request.action, request.resource, caption.errorCode ?? 'CONN_BAD_RESPONSE', {
+            file: true,
+            caption: false,
+            ...(caption.detail ? { detail: caption.detail } : {}),
+          });
+        }
+        captionId = asRecord(caption.data)?.message_id;
+      }
+      return {
+        ok: true,
+        status: 200,
+        data: {
+          target: targetClean,
+          user_id: userId,
+          file: true,
+          file_name: fileName,
+          ...(message ? { message } : {}),
+          ...(captionId !== undefined ? { message_id: captionId } : {}),
+        },
+        summary: { action: request.action, target: targetClean, sent: true, file: true, ...(message ? { caption: true } : {}) },
+      };
+    }
+
+    /* ------------------------------------------- text and/or (local) image */
+    const payload: unknown = isLocalImage
       ? [
           ...(message ? [{ type: 'text', data: { text: message } }] : []),
-          { type: 'image', data: { file: imageRaw } },
+          { type: 'image', data: { file: `base64://${imageBase64Raw}` } },
         ]
-      : message;
+      : imageRaw
+        ? [
+            ...(message ? [{ type: 'text', data: { text: message } }] : []),
+            { type: 'image', data: { file: imageRaw } },
+          ]
+        : message;
     const imageSummary = (() => {
       if (!imageRaw) return {};
       try {
         const parsed = new URL(imageRaw);
-        return { image: true, image_host: parsed.host };
+        return { image_host: parsed.host };
       } catch {
-        return { image: true };
+        return {};
       }
     })();
-    const mediaFields = imageRaw ? { image: true, ...imageSummary } : message ? { message } : {};
+    const mediaFields = imageRaw
+      ? { image: true, ...imageSummary }
+      : isLocalImage
+        ? { image: true, image_source: 'local', image_mime: imageMime }
+        : message
+          ? { message }
+          : {};
+    const imageFlag = imageRaw !== null || isLocalImage;
+
     if (isGroup) {
       const found = await resolveGroup();
       if (!found.ok) return found.result;
@@ -350,7 +492,7 @@ export class OneBotConnector implements ConnectorAdapter {
           ...mediaFields,
           ...(sentData && sentData.message_id !== undefined ? { message_id: sentData.message_id } : {}),
         },
-        summary: { action: request.action, target: targetClean, group: true, sent: true, ...(imageRaw ? { image: true } : {}) },
+        summary: { action: request.action, target: targetClean, group: true, sent: true, ...(imageFlag ? { image: true } : {}) },
       };
     }
 
@@ -376,7 +518,7 @@ export class OneBotConnector implements ConnectorAdapter {
         ...mediaFields,
         ...(sentData && sentData.message_id !== undefined ? { message_id: sentData.message_id } : {}),
       },
-      summary: { action: request.action, target, sent: true, ...(imageRaw ? { image: true } : {}) },
+      summary: { action: request.action, target, sent: true, ...(imageFlag ? { image: true } : {}) },
     };
   }
 }

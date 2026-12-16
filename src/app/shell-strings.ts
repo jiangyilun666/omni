@@ -180,7 +180,7 @@ registerMessages({
     'backup.passphrase.failed': 'The backup operation failed.',
 
     'flow.morning.desc': 'Every weekday at 09:00, triage the inbox and label what needs a reply.',
-    'flow.overflow.desc': 'When unread mail passes 50, start a triage run automatically.',
+    'flow.overflow.desc': 'When one or more approvals are pending, send a reminder notification.',
     'flow.weekly.desc': 'Friday evening, publish the weekly report to Notion.',
     'flow.notif.approvalBody': '{agent} wants to {action}',
 
@@ -365,7 +365,7 @@ registerMessages({
     'backup.passphrase.failed': '备份操作失败。',
 
     'flow.morning.desc': '每个工作日 09:00 整理收件箱，并标注需要回复的邮件。',
-    'flow.overflow.desc': '未读邮件超过 50 封时自动开始一次整理。',
+    'flow.overflow.desc': '当有待审批事项时，发送一条提醒通知。',
     'flow.weekly.desc': '每周五傍晚把周报发布到 Notion。',
     'flow.notif.approvalBody': '{agent} 想要 {action}',
 

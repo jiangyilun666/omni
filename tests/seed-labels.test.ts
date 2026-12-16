@@ -17,7 +17,7 @@ const createTranslator = (locale: 'en' | 'zh') => (key: string, params?: Record<
 describe('seed labels', () => {
   it('maps seeded flow, task and user names to Chinese in the zh locale', () => {
     const t = createTranslator('zh');
-    for (const seed of ['Head of Platform', 'Review open pull requests', 'Triage the inbox', 'Morning inbox brief', 'Inbox overflow watch', 'Weekly report to Notion']) {
+    for (const seed of ['Head of Platform', 'Review open pull requests', 'Triage the inbox', 'Morning inbox brief', 'Approval backlog reminder', 'Weekly report to Notion']) {
       expect(seedLabel(seed, t), seed).toMatch(/[\u4e00-\u9fff]/);
     }
   });

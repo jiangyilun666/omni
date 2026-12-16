@@ -3,11 +3,11 @@ import './chat.css';
 import { useT } from '../../core/i18n';
 import { Chip, useToast } from '../../design/ui';
 import { Icon, type IconId } from '../../design/Icon';
-import { INTENTS } from '../../core/engine/intents';
+import { INTENTS, detectIntent, parseQQImageCommand } from '../../core/engine/intents';
 import { useAppState, useStore } from '../../app/store-context';
 import { ShellMark } from '../../app/ShellMark';
 import { MessageThread } from './MessageThread';
-import { Composer } from './Composer';
+import { Composer, type ComposerSubmit } from './Composer';
 import { ChatDrawer } from './ChatDrawer';
 import { exportSession } from './export-action';
 import { ShortcutManager } from './ShortcutManager';
@@ -30,6 +30,20 @@ const EXPLORE: { prompt: string; labelKey: string; icon: IconId }[] = [
   { prompt: 'who are you', labelKey: 'chat.anchorWho', icon: 'i-user' },
   { prompt: '新人须知', labelKey: 'chat.anchorBriefing', icon: 'i-help' },
 ];
+
+/** Read a user-picked File as base64 (without the data: URL prefix). */
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('ATT_FILE_INVALID'));
+    reader.readAsDataURL(file);
+  });
+}
 
 export function ChatPage() {
   const store = useStore();
@@ -90,8 +104,59 @@ export function ChatPage() {
     setPinned(true);
   };
 
-  const submit = (payload: { text: string; agentId?: string; attachments: unknown[] }) => {
-    store.sendPrompt(payload.text, payload.agentId);
+  /**
+   * Send: for QQ local image/file commands the selected File is read to base64 and
+   * registered with the store's in-memory attachment registry; only its metadata is
+   * carried into the plan/approval. Everything else is unchanged.
+   */
+  const submit = async (payload: ComposerSubmit) => {
+    const text = payload.text;
+    const intentId = detectIntent(text).intent.id;
+    const files = payload.files ?? [];
+    let localAttachment: { id: string; name: string; mime: string; size: number; kind: 'image' | 'file' } | undefined;
+    let chosenAttachmentId: string | undefined;
+    const imageFile =
+      intentId === 'sendQQImage' && !parseQQImageCommand(text).imageUrl
+        ? files.find((entry) => ['image/png', 'image/jpeg', 'image/webp'].includes(entry.file.type))
+        : undefined;
+    const fileAttachment = intentId === 'sendQQFile' ? files.find((entry) => !entry.file.type.startsWith('image/')) : undefined;
+    const picked = imageFile ?? fileAttachment;
+    const isImagePick = Boolean(imageFile);
+    if (picked) {
+      try {
+        const base64 = await fileToBase64(picked.file);
+        const registered = store.registerLocalAttachment({
+          name: picked.file.name,
+          mime: picked.file.type || 'application/octet-stream',
+          size: picked.file.size,
+          base64,
+        });
+        if (registered.ok) {
+          localAttachment = registered.attachment;
+          chosenAttachmentId = registered.attachment.id;
+        } else {
+          const limit = isImagePick ? '5 MB' : '8 MB';
+          const message =
+            registered.errorCode === 'ATT_TOO_LARGE'
+              ? t('chat.attachTooLarge', { name: picked.file.name, limit })
+              : registered.errorCode === 'ATT_TYPE_BLOCKED'
+                ? t('chat.attachTypeBlocked', { name: picked.file.name })
+                : registered.errorCode === 'ATT_NAME_INVALID'
+                  ? t('error.ATT_NAME_INVALID')
+                  : t('error.ATT_FILE_INVALID');
+          toast.push({ message, tone: 'danger' });
+          return;
+        }
+      } catch {
+        toast.push({ message: t('error.ATT_FILE_INVALID'), tone: 'danger' });
+        return;
+      }
+    }
+    const taskId = store.sendPrompt(text, payload.agentId, undefined, {
+      ...(payload.attachments.length > 0 ? { attachments: payload.attachments } : {}),
+      ...(localAttachment ? { localAttachment } : {}),
+    });
+    if (!taskId && chosenAttachmentId) store.dropLocalAttachment(chosenAttachmentId);
     setValue('');
   };
 

@@ -17,6 +17,8 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { appendAuditEvent } from '../src/core/security/audit';
+import type { AuditEvent } from '../src/core/types';
 
 /* ------------------------------------------------------------------ harness */
 
@@ -857,6 +859,8 @@ describe('quit', () => {
 describe('IPC surface', () => {
   const EXPECTED_CHANNELS = [
     'omni:activity',
+    'omni:audit-append',
+    'omni:audit-read',
     'omni:autostart',
     'omni:clipboard-write',
     'omni:keychain',
@@ -1127,6 +1131,156 @@ describe('IPC surface', () => {
     expect(handler).toBeTypeOf('function');
     expect(handler?.({ url: 'https://example.com' })).toEqual({ action: 'deny' });
     expect(harness.calls.openedExternal).toEqual(['https://example.com']);
+  });
+});
+
+describe('durable audit journal IPC (omni:audit-read / omni:audit-append)', () => {
+  const auditFile = (harness: Harness) => path.join(harness.userDataDir, 'audit.jsonl');
+
+  function auditEvent(chain: AuditEvent[], suffix: string, params: Record<string, unknown> = {}): AuditEvent {
+    return appendAuditEvent(chain, {
+      actor: 'you',
+      agent: 'user',
+      action: `test.${suffix}`,
+      resource: `res-${suffix}`,
+      params: { suffix, ...params },
+      result: 'success',
+      ts: 1_700_000_000_000 + chain.length,
+    });
+  }
+
+  it('appends and reads back a hash-chained journal in the profile directory', async () => {
+    const { harness } = await started();
+    const file = auditFile(harness);
+    // Lazily created: booting the app must not touch the journal file.
+    expect(fs.existsSync(file)).toBe(false);
+    expect(await harness.invoke('omni:audit-read')).toEqual({
+      ok: true,
+      events: [],
+      verdict: { ok: true, checked: 0 },
+    });
+    expect(fs.existsSync(file)).toBe(false);
+
+    const first = auditEvent([], 'one', { token: 'super-secret-token', count: 2 });
+    const second = auditEvent([first], 'two');
+    expect(await harness.invoke('omni:audit-append', first)).toEqual({
+      ok: true,
+      appended: true,
+      count: 1,
+      lastSeq: 1,
+    });
+    expect(await harness.invoke('omni:audit-append', second)).toEqual({
+      ok: true,
+      appended: true,
+      count: 2,
+      lastSeq: 2,
+    });
+
+    const read = await harness.invoke('omni:audit-read');
+    expect(read).toEqual({ ok: true, events: [first, second], verdict: { ok: true, checked: 2 } });
+
+    const text = fs.readFileSync(file, 'utf8');
+    expect(text.endsWith('\n')).toBe(true);
+    expect(text.slice(0, -1).split('\n')).toHaveLength(2);
+    // Masking happened before IPC; the journal never sees the raw secret.
+    expect(text).not.toContain('super-secret-token');
+
+    // Idempotent retry over IPC.
+    expect(await harness.invoke('omni:audit-append', first)).toEqual({
+      ok: true,
+      appended: false,
+      count: 2,
+      lastSeq: 2,
+    });
+    expect(fs.readFileSync(file, 'utf8')).toBe(text);
+  });
+
+  it('refuses malformed, forged and out-of-order events, and foreign senders, without writing', async () => {
+    const { harness } = await started();
+    const file = auditFile(harness);
+    const first = auditEvent([], 'one');
+    const second = auditEvent([first], 'two');
+
+    // The renderer can never pick a path or smuggle extra fields into the file.
+    expect(await harness.invoke('omni:audit-append', { path: path.join(harness.userDataDir, 'evil.jsonl') })).toEqual({
+      ok: false,
+      code: 'AUDIT_JOURNAL_INVALID',
+    });
+    expect(await harness.invoke('omni:audit-append', null)).toEqual({ ok: false, code: 'AUDIT_JOURNAL_INVALID' });
+    expect(await harness.invoke('omni:audit-append', {})).toEqual({ ok: false, code: 'AUDIT_JOURNAL_INVALID' });
+
+    // A sender that belongs to neither Omni window cannot read or append.
+    expect(await harness.invokeFrom('foreign', 'omni:audit-read')).toEqual({
+      ok: false,
+      code: 'AUDIT_JOURNAL_FORBIDDEN',
+    });
+    expect(await harness.invokeFrom('foreign', 'omni:audit-append', first)).toEqual({
+      ok: false,
+      code: 'AUDIT_JOURNAL_FORBIDDEN',
+    });
+    expect(fs.existsSync(file)).toBe(false);
+
+    // Out of order (seq 2 before seq 1), forged hash, tampered params: all rejected.
+    expect(await harness.invoke('omni:audit-append', second)).toEqual({
+      ok: false,
+      code: 'AUDIT_JOURNAL_CHAIN_MISMATCH',
+    });
+    expect(await harness.invoke('omni:audit-append', { ...first, hash: 'f'.repeat(64) })).toEqual({
+      ok: false,
+      code: 'AUDIT_JOURNAL_CHAIN_MISMATCH',
+    });
+    expect(
+      await harness.invoke('omni:audit-append', { ...first, paramsMasked: { suffix: 'tampered' } }),
+    ).toEqual({ ok: false, code: 'AUDIT_JOURNAL_CHAIN_MISMATCH' });
+    expect(fs.existsSync(file)).toBe(false);
+
+    expect(await harness.invoke('omni:audit-append', first)).toMatchObject({ ok: true, appended: true });
+    const before = fs.readFileSync(file);
+    // Correct seq, wrong previous hash: rejected and the existing bytes are untouched.
+    expect(await harness.invoke('omni:audit-append', { ...second, prevHash: '0'.repeat(64) })).toEqual({
+      ok: false,
+      code: 'AUDIT_JOURNAL_CHAIN_MISMATCH',
+    });
+    expect(fs.readFileSync(file)).toEqual(before);
+  });
+
+  it('reports a corrupt journal with line info, never resets it and refuses further appends', async () => {
+    const { harness } = await started();
+    const file = auditFile(harness);
+    const first = auditEvent([], 'one');
+    const second = auditEvent([first], 'two');
+    const tampered: AuditEvent = { ...second, paramsMasked: { ...second.paramsMasked, tampered: true } };
+    fs.writeFileSync(file, `${JSON.stringify(first)}\n${JSON.stringify(tampered)}\n`, 'utf8');
+    const before = fs.readFileSync(file);
+
+    const read = await harness.invoke('omni:audit-read');
+    expect(read.ok).toBe(true);
+    expect(read.events).toEqual([first]);
+    expect(read.verdict).toMatchObject({ ok: false, checked: 1, brokenAtSeq: 2, reason: 'hash-mismatch', line: 2 });
+
+    const third = auditEvent([first, second], 'three');
+    expect(await harness.invoke('omni:audit-append', third)).toEqual({
+      ok: false,
+      code: 'AUDIT_JOURNAL_CHAIN_MISMATCH',
+    });
+    expect(fs.readFileSync(file)).toEqual(before);
+  });
+
+  it('also accepts the mini window as a sender (it runs the same store)', async () => {
+    const { harness } = await started();
+    harness.revealMain();
+    expect(await harness.invokeFrom('main', 'omni:window', 'show-mini')).toBe(true);
+    const first = auditEvent([], 'mini');
+    expect(await harness.invokeFrom('mini', 'omni:audit-append', first)).toMatchObject({
+      ok: true,
+      appended: true,
+      count: 1,
+      lastSeq: 1,
+    });
+    const read = await harness.invokeFrom('mini', 'omni:audit-read');
+    expect(read.ok).toBe(true);
+    expect(read.events).toEqual([first]);
+    expect(read.verdict).toEqual({ ok: true, checked: 1 });
   });
 });
 

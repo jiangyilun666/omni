@@ -12,6 +12,7 @@ export const SEED_LABELS: Record<string, string> = {
   'Review open pull requests': 'seed.task.reviewPr',
   'Triage the inbox': 'seed.task.inbox',
   'Morning inbox brief': 'seed.flow.morningBrief',
+  'Approval backlog reminder': 'seed.flow.inboxOverflow',
   'Inbox overflow watch': 'seed.flow.inboxOverflow',
   'Weekly report to Notion': 'seed.flow.weeklyReport',
   'Inbox triage for the week': 'seed.session.inbox',

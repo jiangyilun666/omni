@@ -5,7 +5,7 @@
  * never decides risk on its own and the approval snapshot can be fingerprinted
  * from the same payload that will later be executed (TOCTOU, §8.3).
  */
-import type { ConnectorService, Reversibility, RiskLevel } from '../types';
+import type { ConnectorService, LocalAttachmentMeta, Reversibility, RiskLevel } from '../types';
 import { actionDef } from '../policy/risk';
 import { aggregateRisk, authorize, type Decision, type PolicyContext } from '../policy/kernel';
 import { INTENT_BY_ID, detectIntent, resolveStepParams, splitCompoundPrompt, type ModelProvider } from './intents';
@@ -69,9 +69,11 @@ export interface PlanContext {
   intentId?: string;
   /** Model prose for the chat answer, already length-capped. */
   prose?: string;
+  /** Metadata for a composer attachment the user picked for this request (QQ local send). */
+  localAttachment?: LocalAttachmentMeta;
 }
 
-function describeStep(step: { service: ConnectorService; action: string; tool: string; params: Record<string, unknown> }, risk: RiskLevel, reversibility: Reversibility): DryRunField[] {
+export function describeStep(step: { service: ConnectorService; action: string; tool: string; params: Record<string, unknown> }, risk: RiskLevel, reversibility: Reversibility): DryRunField[] {
   const params = step.params;
   const resource =
     (params.repo as string | undefined) ??
@@ -93,6 +95,10 @@ function describeStep(step: { service: ConnectorService; action: string; tool: s
   if (params.command) fields.push({ k: 'dryrun.command', v: String(params.command) });
   if (params.message) fields.push({ k: 'dryrun.message', v: String(params.message) });
   if (params.imageUrl) fields.push({ k: 'dryrun.image', v: String(params.imageUrl) });
+  if (params.localAttachment && typeof params.localAttachment === 'object') {
+    const name = (params.localAttachment as { name?: unknown }).name;
+    fields.push({ k: 'dryrun.attachment', v: typeof name === 'string' ? name : '' });
+  }
   if (params.repo && (params.title || params.command || params.state)) fields.push({ k: 'dryrun.repo', v: String(params.repo) });
   if (params.title) fields.push({ k: 'dryrun.issueTitle', v: String(params.title) });
   if (params.number !== undefined) fields.push({ k: 'dryrun.number', v: String(params.number) });
@@ -124,7 +130,7 @@ export function makePlan(prompt: string, ctx: PlanContext): Plan {
     const def = actionDef(template.action);
     // Parameters the prompt itself supplies (e.g. QQ recipient/message) are resolved
     // before the dry run and authorisation, so the approval shows exactly what will run.
-    const params = resolveStepParams(ownerIntentId, text, template.params);
+    const params = resolveStepParams(ownerIntentId, text, template.params, { ...(ctx.localAttachment ? { localAttachment: ctx.localAttachment } : {}) });
     const resolvedTemplate = { ...template, params };
     const decision = authorize(
       {

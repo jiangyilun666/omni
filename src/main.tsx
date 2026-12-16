@@ -18,6 +18,7 @@ import { GiteaConnector } from './core/connectors/gitea';
 import { sharedSecretStore } from './app/secrets';
 import { readWindowRole } from './app/window-role';
 import { requestWindowCommand } from './app/desktop-bridge';
+import { createAuditJournalPort, loadAuditJournal } from './app/audit-journal';
 
 /**
  * The renderer always builds the product the same way: a fetch transport (inert
@@ -33,11 +34,18 @@ const transport = new FetchTransport({ configuredBases: [] });
  * happen through the same policy, approval and audit path.
  */
 const connectors = new ConnectorRegistry({ adapters: [new GitHubConnector(), new OneBotConnector(), new NotionConnector(), new GiteaConnector()] });
+/**
+ * Durable audit journal port. Only the Electron bridge offers `auditAppend`; in the
+ * browser preview (and tests) the port is undefined and the store stays localStorage-only.
+ */
+const auditJournal =
+  typeof window !== 'undefined' ? createAuditJournalPort(window.omni) : undefined;
 const store = new OmniStore({
   connectors,
   transport,
   readSecret: (ref) => sharedSecretStore().get(ref),
   secretStore: sharedSecretStore(),
+  ...(auditJournal ? { auditJournal } : {}),
   shellCommands: {
     minimize: () => requestWindowCommand('minimize-main'),
     ...(typeof window !== 'undefined' && window.omni?.openApp
@@ -62,6 +70,12 @@ declare global {
   }
 }
 window.__omni = store;
+
+// Reconcile the durable journal with localStorage without blocking the first paint.
+// loadAuditJournal never rejects and is a no-op when the desktop bridge is absent.
+if (typeof window !== 'undefined' && window.omni) {
+  void loadAuditJournal(window.omni, store).catch(() => undefined);
+}
 
 const container = document.getElementById('root');
 if (!container) throw new Error('#root missing');

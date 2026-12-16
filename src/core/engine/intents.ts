@@ -10,7 +10,7 @@
  * `ModelProvider` is the seam where a real llama.cpp / Ollama / cloud adapter
  * plugs in later (see docs/ARCHITECTURE.md §Model providers).
  */
-import type { ConnectorService } from '../types';
+import type { ConnectorService, LocalAttachmentMeta } from '../types';
 
 export interface IntentStepTemplate {
   titleKey: string;
@@ -633,6 +633,35 @@ export const INTENTS: IntentDef[] = [
     ],
   },
   {
+    id: 'sendQQFile',
+    category: 'write',
+    requires: ['qq'],
+    titleKey: 'intent.sendQQFile.title',
+    patterns: [
+      /(?:qq\s*文件|发(?:送|个)?\s*(?:一个)?\s*(?:qq\s*)?文件|把文件|文件发给|send\s+(?:a\s+)?(?:qq\s+)?file)/i,
+    ],
+    keywords: [
+      'qq文件', 'qq 文件', '发qq文件', '发 qq 文件', '发文件', '发个文件', '发一个文件', '发送文件',
+      '文件发给', '把文件', 'qq file', 'send qq file', 'send a file', 'send file', 'file to qq',
+    ],
+    steps: [
+      {
+        titleKey: 'step.sendQQFile.find',
+        service: 'qq',
+        action: 'friend.find',
+        tool: 'qq.friend.find',
+        params: { target: '张三' },
+      },
+      {
+        titleKey: 'step.sendQQFile.send',
+        service: 'qq',
+        action: 'message.send',
+        tool: 'qq.message.send',
+        params: { target: '张三', dryRun: true },
+      },
+    ],
+  },
+  {
     id: 'research',
     featured: true,
     category: 'generate',
@@ -793,6 +822,7 @@ export function resolveStepParams(
   intentId: string,
   prompt: string,
   base: Record<string, unknown>,
+  context: { localAttachment?: LocalAttachmentMeta } = {},
 ): Record<string, unknown> {
   if (intentId === 'wechatDraft') {
     const parsed = parseWechatCommand(prompt);
@@ -865,10 +895,30 @@ export function resolveStepParams(
   }
   if (intentId === 'sendQQImage') {
     const parsed = parseQQImageCommand(prompt);
+    // Only the send step carries media metadata; the recipient lookup step must not, or
+    // it would consume the one-shot attachment before the send runs.
+    const isSendStep = 'imageUrl' in base || 'dryRun' in base;
+    const localImage = isSendStep && !parsed.imageUrl && context.localAttachment?.kind === 'image' ? context.localAttachment : undefined;
+    // The template's example URL must never leak into a plan: drop it and only add the
+    // user's URL or the attached local image metadata.
+    const { imageUrl: _defaultImageUrl, ...rest } = base;
+    return {
+      ...rest,
+      ...(parsed.target ? { target: parsed.target } : {}),
+      ...(parsed.imageUrl ? { imageUrl: parsed.imageUrl } : {}),
+      ...(localImage ? { localAttachment: localImage } : {}),
+      ...(parsed.message ? { message: parsed.message } : {}),
+      ...(parsed.group ? { group: true } : {}),
+    };
+  }
+  if (intentId === 'sendQQFile') {
+    const parsed = parseQQFileCommand(prompt);
+    const isSendStep = 'dryRun' in base || 'fileBase64' in base;
+    const localFile = isSendStep && context.localAttachment?.kind === 'file' ? context.localAttachment : undefined;
     return {
       ...base,
       ...(parsed.target ? { target: parsed.target } : {}),
-      ...(parsed.imageUrl ? { imageUrl: parsed.imageUrl } : {}),
+      ...(localFile ? { localAttachment: localFile } : {}),
       ...(parsed.message ? { message: parsed.message } : {}),
       ...(parsed.group ? { group: true } : {}),
     };
@@ -988,6 +1038,55 @@ export function parseQQImageCommand(prompt: string): { target?: string; group?: 
   };
 }
 
+
+/**
+ * Pull recipient (friend or group) and an optional caption out of a QQ file command.
+ * The file bytes are never part of the prompt — they come from the composer attachment
+ * registry; a missing attachment is asked for via ClarifyCard.
+ */
+export function parseQQFileCommand(prompt: string): { target?: string; group?: boolean; message?: string } {
+  const text = prompt.trim();
+  const captionMatch = /(?:并说|并附言|配文|文字|caption)\s*[：:]\s*(.+)$/i.exec(text);
+  const message = captionMatch?.[1]?.trim();
+  const placeholderName = /^(?:qq|QQ|群里|群中|群内|群|里|中|内|文件|发|发送|发文件|发送文件|消息|信息)$/;
+  const withoutCaption = message ? text.slice(0, captionMatch!.index).trim() : text;
+  const groupPatterns: RegExp[] = [
+    /(?:在|到|往)?\s*(?:qq\s*)?群\s*[「『"“'【\[]?([^\s」』"”'】\]，,：:]+)[」』"”'】\]]?\s*(?:里|中|内)?\s*(?:发|发送)\s*(?:一个|个)?\s*(?:qq\s*)?文件/i,
+    /(?:在|到|往|给)\s*([^\s，,：:]+?)\s*群(?:里|中|内)?\s*(?:发|发送)\s*(?:一个|个)?\s*(?:qq\s*)?文件/i,
+    /send\s+(?:a\s+)?(?:qq\s+)?file\s+(?:to\s+)?(?:the\s+)?(?:qq\s+)?group\s+([^\s,:]+)/i,
+  ];
+  if (/(?:qq\s*群|群里|群中|群内|群文件)/i.test(text) || /[^\s]群(?:里|中)?\s*发/.test(text)) {
+    for (const pattern of groupPatterns) {
+      const match = pattern.exec(withoutCaption);
+      const target = match?.[1]?.trim();
+      if (target && !placeholderName.test(target)) {
+        return { target: target.replace(/^@/, ''), group: true, ...(message ? { message } : {}) };
+      }
+    }
+  }
+  const privatePatterns: RegExp[] = [
+    /给\s*(.+?)\s*(?:发|发送|发个|发一个)\s*(?:一个|个)?\s*(?:qq|QQ)?\s*文件/i,
+    /(?:用|通过)\s*(?:qq|QQ)\s*给\s*(.+?)\s*发\s*(?:一个|个)?\s*(?:qq|QQ)?\s*文件/i,
+    /(?:send|message)\s+(.+?)\s+(?:a\s+)?(?:qq\s+)?file\b/i,
+    /(?:把|将)?\s*文件\s*(?:发给|发送给)\s*([^\s，,：:]+)/i,
+  ];
+  for (const pattern of privatePatterns) {
+    const match = pattern.exec(withoutCaption);
+    const target = match?.[1]?.trim();
+    if (target && !placeholderName.test(target)) {
+      return { target: target.replace(/^@/, ''), ...(message ? { message } : {}) };
+    }
+  }
+  // Partial: only the recipient was named.
+  for (const pattern of [/给\s*([^\s，,：:]+)\s*(?:发|发送)/, /(?:send|message)\s+([^\s,:\-]+)\s+(?:a\s+)?(?:qq\s+)?file\b/i]) {
+    const match = pattern.exec(withoutCaption);
+    const value = match?.[1]?.trim();
+    if (value && !placeholderName.test(value)) {
+      return { target: value.replace(/^@/, ''), ...(message ? { message } : {}) };
+    }
+  }
+  return { ...(message ? { message } : {}) };
+}
 
 /**
  * Pull `owner/repo`, a title and an optional body out of an issue command.
@@ -1178,6 +1277,9 @@ function segmentComplete(intentId: string, text: string): boolean {
       const parsed = parseQQImageCommand(text);
       return Boolean(parsed.target && parsed.imageUrl);
     }
+    case 'sendQQFile':
+      // A local file can never be supplied inside one compound sentence.
+      return false;
     case 'wechatDraft': {
       const parsed = parseWechatCommand(text);
       return Boolean(parsed.target && parsed.message);

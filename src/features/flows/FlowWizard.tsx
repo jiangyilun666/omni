@@ -66,9 +66,11 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
   const [presetId, setPresetId] = useState<string>(CRON_PRESETS[2]?.id ?? 'weekdays9');
   const [cronMode, setCronMode] = useState<'preset' | 'custom'>('preset');
   const [customCron, setCustomCron] = useState('0 9 * * 1-5');
-  const [condition, setCondition] = useState('inbox_unread > 50');
+  const [condition, setCondition] = useState('pending_approvals >= 1');
   const [connector, setConnector] = useState<ConnectorService>('gmail');
   const [actions, setActions] = useState<FlowStep[]>(() => initialActions(agents));
+  /** Raw JSON text per connectorAction, so a half-typed object is not lost or treated as valid. */
+  const [paramsText, setParamsText] = useState<Record<string, string>>({});
   const [dryRun, setDryRun] = useState<DryRunPhase>('idle');
 
   useEffect(() => {
@@ -79,7 +81,7 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
     setPresetId(CRON_PRESETS[2]?.id ?? 'weekdays9');
     setCronMode('preset');
     setCustomCron('0 9 * * 1-5');
-    setCondition('inbox_unread > 50');
+    setCondition('pending_approvals >= 1');
     setConnector('gmail');
     setActions(initialActions(agents));
     setDryRun('idle');
@@ -97,20 +99,44 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
     setDryRun((current) => (current === 'idle' ? current : 'idle'));
   }, [actions, triggerKind, effectiveCron, condition, connector]);
 
-  const actionsValid = actions.length > 0 && actions.every(actionValid);
-  const dryRunProblems = actions.filter((action) => actionProblem(action, agents));
+  const paramsInvalid = (action: FlowStep): boolean => {
+    if (action.kind !== 'connectorAction') return false;
+    const raw = paramsText[action.id];
+    if (raw === undefined) return false;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return !(parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed));
+    } catch {
+      return true;
+    }
+  };
+  const actionProblems = actions.filter((action) => actionProblem(action, agents));
+  const actionsValid = actions.length > 0 && actions.every(actionValid) && actions.every((action) => !paramsInvalid(action));
+  const dryRunProblems = actions.filter((action) => actionProblem(action, agents) || paramsInvalid(action));
   const triggerValid = triggerKind === 'schedule' ? cronValid : conditionPreview.supported;
   const canAdvance =
     step === 1
       ? name.trim().length > 0 && triggerValid
       : step === 2
-        ? actionsValid
+        ? actionsValid && actionProblems.length === 0
         : step === 4
           ? dryRun === 'done' && dryRunProblems.length === 0
           : true;
 
   const updateAction = (id: string, patch: Partial<FlowStep>) => {
     setActions((current) => current.map((action) => (action.id === id ? { ...action, ...patch } : action)));
+  };
+
+  const setConnectorParams = (id: string, raw: string) => {
+    setParamsText((current) => ({ ...current, [id]: raw }));
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        updateParams(id, parsed as Record<string, unknown>);
+      }
+    } catch {
+      // Keep the last valid params on the action; paramsInvalid() blocks progression.
+    }
   };
 
   const updateParams = (id: string, params: Record<string, unknown>) => {
@@ -123,6 +149,7 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
   };
 
   const finish = () => {
+    if (actions.some(paramsInvalid) || actionProblems.length > 0) return;
     const trigger: Flow['trigger'] =
       triggerKind === 'schedule'
         ? { kind: 'schedule', cron: effectiveCron.trim() }
@@ -240,7 +267,7 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
             className="mono"
             value={condition}
             onChange={(event) => setCondition(event.target.value)}
-            placeholder="inbox_unread > 50"
+            placeholder="pending_approvals >= 1"
             aria-invalid={conditionPreview.supported ? undefined : true}
           />
         </Field>
@@ -321,6 +348,10 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
                 onChange={(event) => {
                   const kind = event.target.value as FlowStep['kind'];
                   if (kind === 'dispatchAgent') {
+                    setParamsText((current) => {
+                      const { [action.id]: _removed, ...rest } = current;
+                      return rest;
+                    });
                     updateAction(action.id, {
                       kind,
                       agentId: action.agentId ?? agents[0]?.id,
@@ -328,13 +359,22 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
                       params: {},
                     });
                   } else if (kind === 'connectorAction') {
+                    setParamsText((current) => {
+                      const { [action.id]: _removed, ...rest } = current;
+                      return rest;
+                    });
                     updateAction(action.id, {
                       kind,
+                      agentId: action.agentId ?? agents[0]?.id,
                       connector: action.connector ?? 'github',
                       action: action.action ?? '',
                       params: {},
                     });
                   } else {
+                    setParamsText((current) => {
+                      const { [action.id]: _removed, ...rest } = current;
+                      return rest;
+                    });
                     updateAction(action.id, { kind, params: {} });
                   }
                 }}
@@ -386,6 +426,20 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
               </Field>
             ) : (
               <>
+                <Field label={t('flows.agentLabel')} htmlFor={`flow-action-agent-${action.id}`}>
+                  <Select
+                    id={`flow-action-agent-${action.id}`}
+                    value={action.agentId ?? ''}
+                    onChange={(event) => updateAction(action.id, { agentId: event.target.value || undefined })}
+                  >
+                    <option value="">—</option>
+                    {agents.map((agent) => (
+                      <option key={agent.id} value={agent.id}>
+                        {agent.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
                 <Field label={t('flows.connectorLabel')} htmlFor={`flow-action-connector-${action.id}`}>
                   <Select
                     id={`flow-action-connector-${action.id}`}
@@ -406,6 +460,20 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
                     value={action.action ?? ''}
                     onChange={(event) => updateAction(action.id, { action: event.target.value })}
                     placeholder={t('flows.connectorActionPlaceholder')}
+                  />
+                </Field>
+                <Field
+                  label={t('flows.connectorParamsLabel')}
+                  htmlFor={`flow-action-params-${action.id}`}
+                  error={paramsInvalid(action) ? t('flows.connectorParamsInvalid') : undefined}
+                >
+                  <Input
+                    id={`flow-action-params-${action.id}`}
+                    className="mono"
+                    value={paramsText[action.id] ?? JSON.stringify(action.params ?? {})}
+                    onChange={(event) => setConnectorParams(action.id, event.target.value)}
+                    placeholder={t('flows.connectorParamsPlaceholder')}
+                    aria-invalid={paramsInvalid(action) ? true : undefined}
                   />
                 </Field>
               </>

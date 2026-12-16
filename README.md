@@ -61,7 +61,7 @@ Everything below exists in this repository. Real / simulated / unverified is sta
 | **GitHub** | 11 actions: `repo.read`, `pr.list`, `pr.diff`, `pr.review`, `pr.comment`, **`pr.merge`**, `issue.list`, `issue.create`, `issue.comment`, `issue.label`, `issue.close` | Personal access token verified against the API, sealed in the vault; REST v3 with pagination caps, rate-limit mapping, idempotency keys; merge is high-risk and waits for explicit approval |
 | **Gitea (self-hosted)** | 5 actions: `repo.read`, `issue.list`, `issue.create`, `issue.comment`, `issue.close` | Real PAT connection against **your** base URL (`GET /api/v1/user` verifies before anything is stored); list/close issues from chat with repo/number clarification |
 | **Notion** | 5 actions: `notion.read`, `notion.search`, `notion.query` (database rows with property summaries), `notion.create`, `notion.update` | Integration token sealed; real REST `POST /v1/search`, `POST /v1/databases/:id/query`, page/blocks APIs; token never in URL/body/error |
-| **QQ via OneBot 11** | friend/group lookup, text messages, image messages (http/https URL) | Connects to your own OneBot gateway (e.g. NapCat); recipient/message always parsed or asked; high-risk send waits for approval |
+| **QQ via OneBot 11** | friend/group lookup, text, images (URL or a local composer attachment), local files (≤8 MB via OneBot file upload) | Connects to your own OneBot gateway (e.g. NapCat); recipient/message always parsed or asked; high-risk send waits for approval; local attachment bytes stay in memory and are never persisted |
 | **WeChat** | Draft helper only: copy the message + open WeChat | Deliberately does **not** auto-send (no open desktop API); you pick the contact and press send |
 | **Gmail** | Demo-only in this preview | Real OAuth is intentionally deferred (see §7) |
 
@@ -133,10 +133,10 @@ The comparison below is **category positioning, not benchmark results**. We do n
 
 - **Origin**: built from the single product design document `docs/spec/OMNI-V1.md` (five review rounds; state machines as transition tables; generated diagrams; drift tests that tie every documented edge to code).
 - **First public alpha**: `1.0.0-alpha.1` (2026-12-13) — 456 checks in 20 test files.
-- **Since then**: 66 of 81 tracked roadmap items are marked done (a few remain partial or explicitly not started); the suite grew to **849 assertions passing across 59 test files** (5 credential-gated checks skipped; 2 files need real credentials). Fixes include **14 issues reported from an installed build**, the five Electron F4–F8 defects plus five found in real-binary runs, and a fake “Gitea connect” path that now performs real token verification.
-- **Code & evidence today**: ~55.8k lines across 198 source files; ~13.7k lines under `tests/` (59 test files + helpers); 74 screenshots; 18 routes; 25 intents; 34 risk-catalogued actions; 11 GitHub + 5 Notion + 5 Gitea + 2 OneBot actions; 6 employees; 6 skills; 4 flows; 4 model entries; bilingual UI.
+- **Since then**: 74 of 86 tracked roadmap items are marked done (4 more carry explicit caveats; 8 remain partial or not started); the suite grew to **933 assertions passing across 64 test files** (5 credential-gated checks skipped; 2 files need real credentials). Fixes include **14 issues reported from an installed build**, the five Electron F4–F8 defects plus five found in real-binary runs, and a fake “Gitea connect” path that now performs real token verification.
+- **Code & evidence today**: ~57.5k lines across 203 source files; ~15.8k lines under `tests/` (64 test files + helpers); 74 screenshots; 18 routes; 26 intents; 34 risk-catalogued actions; 11 GitHub + 5 Notion + 5 Gitea + 2 OneBot actions; 6 employees; 6 skills; 4 flows; 4 model entries; bilingual UI.
 - **Real-hardware check**: Electron real-binary checklist — **16 PASS / 0 FAIL / 4 NOT-VERIFIABLE-HERE** on Windows 11, Electron 33.4.11, 125% scaling, plus 36 mock-Electron branch tests. The 4 N/V rows are host limits (physical keypress, multi-display, autostart registry write, OS notification display).
-- **Runtime quality gates**: axe-core over 18 routes — **0 violations**; 18 routes — **0 console errors**; tests — **849 pass / 5 skipped**.
+- **Runtime quality gates**: axe-core over 18 routes — **0 violations**; 18 routes — **0 console errors**; tests — **933 pass / 5 skipped**.
 
 We are calling this a **preview** because the product is real but not finished: polish, remaining roadmap work, live-endpoint verification with your real credentials, and — when we unfreeze it — signing and packaging.
 
@@ -149,6 +149,7 @@ We will not ask you to “100% trust us”. We ask you to check.
 **Real in this build (verified by automated tests and/or real-binary run)**
 
 - Policy kernel, risk catalogue, approval snapshots + TOCTOU, e-stop, auto-approval rule restrictions, hash-chained masked audit, AES-GCM vault, SSRF/transport boundary, zero-network default, deterministic planner, windows/tray/hotkey/state machines, encrypted backups, shortcuts with placeholders, export, replay, timeline/audit views, i18n parity, a11y (axe 0/18), routes (0 console errors), performance budgets.
+- **New in this pass:** OneBot **local image and file** sends from composer attachments (bytes kept in an in-memory registry and injected only into that one connector call); a **real flow engine** (live workspace metrics for conditions, ordered action dispatch: agent task / notification / connector action through the normal policy + approval pipeline); a **durable JSONL audit journal** in the Electron main process (hash-chain re-validated, fsynced, reconciled at boot, never spliced); **session search across message content** and **batch export** (Markdown or JSON, multi-select) in History.
 - Connector **protocol behaviour** for GitHub, Notion, Gitea, OneBot and the model adapters is tested against **real loopback HTTP doubles** that assert authentication headers, error mapping and that tokens never appear in a URL, body, error or audit record.
 - The Electron main process (IPC, windows, tray, global shortcut, safeStorage, single instance, autostart path, model verify/download, file save, OS notification handler) is tested with a mocked Electron layer **and** the checklist above was run on a real Windows binary.
 
@@ -161,7 +162,10 @@ We will not ask you to “100% trust us”. We ask you to check.
 
 **Not yet verified in this environment — stated plainly**
 
-- **No live calls were made to GitHub, Notion, Gitea, OneBot or any model endpoint** while preparing this preview: no real credentials or local model server existed here. The code paths and protocol tests are real; the credentialed end-to-end runs (`pnpm test:e2e:github`, `pnpm test:e2e:model`) are prepared but skipped without env vars. We will report the first live-credentialed run when we have it.
+- **No live calls were made to GitHub, Notion, Gitea, OneBot or any model endpoint** while preparing this preview: no real credentials or local model server existed here. The code paths and protocol tests are real; the credentialed end-to-end runs (`pnpm test:e2e:github`, `pnpm test:e2e:model`) are prepared but skipped without env vars. We will report the first live-credentialed run when we have it. In particular, OneBot **local file upload** (`upload_private_file` / `upload_group_file`) and base64 image segments were exercised only against the loopback OneBot double, not against a real NapCat/LLOneBot gateway yet.
+- **Local attachments are in-memory only.** A QQ local image/file is read from the composer, registered under an opaque id and injected into the connector call; plans, approvals, audit and localStorage carry only `{ id, name, mime, size, kind }`. After a restart the pending step fails honestly with `CONN_ATTACHMENT_UNAVAILABLE` — re-attach the file. Limits: images ≤ 5 MB (png/jpeg/webp), files ≤ 8 MB, both from the composer allowlist.
+- **Audit journal limits.** The JSONL journal (`userData/audit.jsonl`) is append-only, re-validated in the main process and fsynced per line; localStorage remains the store the policy reads. Boot reconciliation adopts only a strictly valid journal that extends the local chain and never splices a divergent one; a corrupt or partial final line is reported, never trusted or auto-repaired. There is no SQLite, no external anchoring, file-only fsync (no directory fsync on Windows), and two windows sharing one profile can diverge (a stale chain is rejected, not reset).
+- **Flow engine limits.** Conditions read live workspace state only (`pending_approvals`, `active_tasks`, `queued_tasks`, `failed_tasks`, `unread_notifications`, `enabled_flows`); connector metrics such as “unread mail” are absent rather than fabricated. A flow `connectorAction` enters the ordinary task/approval/confirm pipeline and its dispatch counts as a successful run once queued for approval; the task can still be rejected or blocked. `retryPolicy` is stored and displayed, but automatic retry/backoff is not implemented yet.
 - **Electron was verified on one host only**: Windows 11, Electron 33.4.11, single 1920×1080 display at 125%. macOS and Linux targets are configured but never built or run here.
 - **No signed installer; no auto-update; no commercial packaging.** The portable Windows build exists locally (unsigned) and is not attached to this preview; source run is the supported path today. Packaging/signing/commercialisation are deliberately paused.
 - **Desktop OS notification banners**: the IPC + mock-Electron tests pass; a real banner was not visually verified on this host (it was added after the real-binary checklist).
@@ -182,7 +186,7 @@ start.bat            # Windows one-step launcher (desktop / web / prod / check)
 ./start.sh           # macOS / Linux launcher
 ```
 
-Where to look: `docs/ROADMAP-STATUS.md` (what is done — with evidence next to each row), `docs/ELECTRON-VERIFICATION.md` (real-binary checklist + per-row verdicts), `docs/ARCHITECTURE.md` / `docs/CONTRACTS.md` / `docs/DECISIONS.md`, `docs/spec/OMNI-V1.md`, `docs/generated/machines.md`, `docs/shots/` (74 screenshots), `CHANGELOG.md` (Implemented / Simulated / Unverified / Known limitations), `tests/` (59 files), `SECURITY.md`, `LICENSE` (Apache-2.0).
+Where to look: `docs/ROADMAP-STATUS.md` (what is done — with evidence next to each row), `docs/ELECTRON-VERIFICATION.md` (real-binary checklist + per-row verdicts), `docs/ARCHITECTURE.md` / `docs/CONTRACTS.md` / `docs/DECISIONS.md`, `docs/spec/OMNI-V1.md`, `docs/generated/machines.md`, `docs/shots/` (74 screenshots), `CHANGELOG.md` (Implemented / Simulated / Unverified / Known limitations), `tests/` (64 test files + helpers), `SECURITY.md`, `LICENSE` (Apache-2.0).
 
 ---
 
@@ -190,15 +194,15 @@ Where to look: `docs/ROADMAP-STATUS.md` (what is done — with evidence next to 
 
 **Now → formal release (the polish immediately ahead)**
 
-- Finish the 849→green-plus roadmap items and fix every defect the preview reports expose; keep tests/docs/a11y/routes green on every change.
+- Finish the 933→green-plus roadmap items and fix every defect the preview reports expose; keep tests/docs/a11y/routes green on every change.
 - Live-credentialed verification runs (real GitHub/Gitea/Notion/OneBot + real model endpoint) once the maintainers have credentials — results will be published.
 - Documentation consistency pass and release gates (`docs/RELEASE-GATES.md`); the `1.0.0-alpha.1` line becomes the preview baseline until the gates pass.
 
 **Near-term roadmap (in priority order)**
 
-1. **More places to work**: OneBot local image/file sending; more GitHub/Gitea/Notion actions — always behind the approval gate when risk requires it.
-2. **Flow automation engine**: turn the seeded flows into a real scheduled/conditioned engine and “repeated work → propose automation” suggestions.
-3. **Observability & durability**: SQLite audit persistence in the main process; session search and batch export; richer task/timeline views.
+1. **More places to work**: more GitHub/Gitea/Notion actions behind the approval gate; OneBot follow-ups (resume local attachments across restarts, verify file uploads on a real NapCat/LLOneBot gateway, richer media handling).
+2. **Automation follow-ups**: retry/backoff for failed runs, “repeated work → propose automation” suggestions, more condition metrics from real connectors.
+3. **Observability & durability follow-ups**: optional external audit anchoring or a SQLite mirror (the main-process JSONL journal already ships); richer task/timeline views; clearer journal diagnostics.
 4. **Experience polish**: more micro-interactions, conversation playbooks/templates, sharper first-run and onboarding.
 5. **Community-driven**: whatever the issues tell us matters most.
 
@@ -212,12 +216,13 @@ More official connectors (including a real Gmail OAuth flow when unpaused); orga
 
 ## 8. Open-source siblings — new technologies extracted from Omni
 
-Two pieces of Omni's trust stack are now standalone, zero-dependency open-source projects of their own — usable by any agent runtime, not just Omni:
+Three pieces of Omni's trust stack are now standalone, zero-dependency open-source projects of their own — usable by any agent runtime, not just Omni:
 
 - **[omni-trust](https://github.com/jiangyilun666/omni-trust)** — the Trust OS kernel: one policy gate (e-stop → red lines → connection → egress → permission → auto-approval rule → risk), closed risk catalogue with deny-by-default unknowns, structured auto-approval rules that can never cover high-risk / irreversible / egress / send actions, eight red lines, a two-class SSRF URL policy, lexical path guard, append-only hash-chained audit with pre-write masking, and an AES-256-GCM vault. 11 test cases / 119 assertion calls, zero dependencies, Apache-2.0.
 - **[omni-model-sign](https://github.com/jiangyilun666/omni-model-sign)** — provenance signatures for local AI model files: ECDSA P-256/SHA-256 over `omni-model-v1:<sha256>`, with a sign / verify / keygen CLI and library. 4 test cases, zero dependencies, Apache-2.0.
+- **[omni-connector-contract](https://github.com/jiangyilun666/omni-connector-contract)** — the connector protocol and closed error vocabulary, a validated **Connector Action Manifest** (type / risk / reversibility / egress / destructive flags; 21 issue codes), and the **approval fingerprint** primitives (`approvalMatches`, `assertApprovalMatches`) for TOCTOU-safe approvals. 30 test cases, zero dependencies, Apache-2.0.
 
-Both run their TypeScript source natively on Node ≥ 22.18 / 24 (`node --test`) and are extracted from the same code that guards Omni's production actions and local-model trust boundary. They are previews too (`0.1.x`) with their own honest scope notes.
+All three run their TypeScript source natively on Node ≥ 22.18 / 24 (`node --test`) and are extracted from the same code that guards Omni's production actions, connector boundary and local-model trust boundary. They are previews too (`0.1.x`) with their own honest scope notes.
 
 ## 9. Join the preview
 

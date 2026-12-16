@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('omni', {
   downloadModel: (input) => ipcRenderer.invoke('omni:model-download', input ?? {}),
   saveTextFile: (input) => ipcRenderer.invoke('omni:save-text-file', input ?? {}),
   notify: (input) => ipcRenderer.invoke('omni:notify', input ?? {}),
+  auditRead: () => ipcRenderer.invoke('omni:audit-read'),
+  auditAppend: (event) => ipcRenderer.invoke('omni:audit-append', event ?? {}),
 
   onEstop: (handler) => on('omni:estop', handler),
   onQuitRequest: (handler) => on('omni:quit-request', handler),

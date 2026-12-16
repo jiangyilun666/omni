@@ -36,6 +36,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const { verifyModelFile } = require('./model-trust.cjs');
 const { downloadModel } = require('./model-download.cjs');
+const { createAuditJournal } = require('./audit-journal.cjs');
 
 const isDev = !app.isPackaged;
 
@@ -609,6 +610,32 @@ function senderWindow(event) {
   }
 }
 
+/**
+ * Durable audit journal (append-only JSONL in the profile directory). The path is
+ * always derived from `app.getPath('userData')` here — the renderer can never choose
+ * or learn it. Created lazily so requiring this module stays side-effect free and the
+ * file only appears once the renderer actually journals something.
+ */
+let auditJournal = null;
+
+function getAuditJournal() {
+  if (!auditJournal) {
+    auditJournal = createAuditJournal(path.join(app.getPath('userData'), 'audit.jsonl'));
+  }
+  return auditJournal;
+}
+
+/**
+ * Only our own two renderer windows may read or append the journal (same rule as
+ * `omni:window`; the browser preview has no bridge at all). The mini window runs the
+ * same store and may record actions, so it is allowed too.
+ */
+function auditSenderAllowed(event) {
+  const sender = senderWindow(event);
+  if (!sender) return false;
+  return Boolean((mainWindow && sender.id === mainWindow.id) || (miniWindow && sender.id === miniWindow.id));
+}
+
 function registerIpc() {
   ipcMain.handle('omni:platform', () => ({
     platform: process.platform,
@@ -632,6 +659,29 @@ function registerIpc() {
   });
 
   ipcMain.handle('omni:tray-available', () => trayAvailable);
+
+  /**
+   * Durable audit journal. The renderer supplies only the event (never a path); the
+   * main process validates the shape + hash chain, deduplicates retries and appends.
+   * Results are bounded structured objects and nothing throws across IPC.
+   */
+  ipcMain.handle('omni:audit-read', (event) => {
+    if (!auditSenderAllowed(event)) return { ok: false, code: 'AUDIT_JOURNAL_FORBIDDEN' };
+    try {
+      return getAuditJournal().readAll();
+    } catch {
+      return { ok: false, code: 'AUDIT_JOURNAL_IO' };
+    }
+  });
+
+  ipcMain.handle('omni:audit-append', (event, input) => {
+    if (!auditSenderAllowed(event)) return { ok: false, code: 'AUDIT_JOURNAL_FORBIDDEN' };
+    try {
+      return getAuditJournal().appendEvent(input ?? {});
+    } catch {
+      return { ok: false, code: 'AUDIT_JOURNAL_IO' };
+    }
+  });
 
   // The tray menu / tooltip follow the interface language ("en" | "zh"). Any other value
   // is ignored rather than stored; the reply is the locale actually in effect.

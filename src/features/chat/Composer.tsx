@@ -13,6 +13,8 @@ export interface ComposerSubmit {
   text: string;
   agentId?: string;
   attachments: Attachment[];
+  /** The original File objects for the attachments above (never persisted). */
+  files?: { id: string; file: File }[];
 }
 
 /* ------------------------------------------------------------- voice types */
@@ -98,6 +100,8 @@ export function Composer({
   const [interim, setInterim] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  /** Raw File objects keyed by attachment id; read only at send time for connector sends. */
+  const filesRef = useRef<Map<string, File>>(new Map());
   const anchorRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   /** Voice text is inserted at the caret that existed when recording started. */
@@ -193,6 +197,10 @@ export function Composer({
       report(issues);
       return;
     }
+    Array.from(files).forEach((file, index) => {
+      const attachment = incoming[index];
+      if (attachment) filesRef.current.set(attachment.id, file);
+    });
     setError(null);
     setAttachments(next);
   };
@@ -287,7 +295,11 @@ export function Composer({
   /** Actually send. `chosenAgent` is resolved by the caller unless the user picked one. */
   const finishSend = (text: string, chosenAgent: string | undefined) => {
     stopVoice();
-    onSubmit({ text: text || t('chat.attach'), agentId: chosenAgent, attachments });
+    const files = attachments
+      .map((attachment) => ({ id: attachment.id, file: filesRef.current.get(attachment.id) }))
+      .filter((entry): entry is { id: string; file: File } => Boolean(entry.file));
+    onSubmit({ text: text || t('chat.attach'), agentId: chosenAgent, attachments, ...(files.length > 0 ? { files } : {}) });
+    filesRef.current.clear();
     setAttachments([]);
     setAgentId(undefined);
     setError(null);
@@ -387,7 +399,10 @@ export function Composer({
               <button
                 type="button"
                 aria-label={t('chat.removeAttachment')}
-                onClick={() => setAttachments((current) => current.filter((entry) => entry.id !== attachment.id))}
+                onClick={() => {
+                  filesRef.current.delete(attachment.id);
+                  setAttachments((current) => current.filter((entry) => entry.id !== attachment.id));
+                }}
               >
                 <Icon name="i-x" size={11} />
               </button>

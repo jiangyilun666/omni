@@ -172,7 +172,7 @@ export function actionProblem(
     case 'notify':
       return !actionValid(step);
     default:
-      return !actionValid(step);
+      return !actionValid(step) || !step.agentId || !agents.some((agent) => agent.id === step.agentId);
   }
 }
 
@@ -206,11 +206,12 @@ export function formatFuture(
 }
 
 export const SAMPLE_METRICS: Record<string, number> = {
-  inbox_unread: 58,
-  open_prs: 12,
-  failed_tasks: 1,
+  pending_approvals: 1,
+  active_tasks: 4,
   queued_tasks: 3,
+  failed_tasks: 1,
   unread_notifications: 7,
+  enabled_flows: 3,
 };
 
 export function newFlowStep(index: number, agentId?: string): FlowStep {

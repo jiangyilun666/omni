@@ -27,6 +27,7 @@ export type ConnectorErrorCode =
   | 'CONN_FORBIDDEN'
   | 'CONN_NOT_FOUND'
   | 'CONN_BAD_RESPONSE'
+  | 'CONN_ATTACHMENT_UNAVAILABLE'
   | 'NET_OFFLINE'
   | 'NET_TIMEOUT'
   | 'NET_ERROR'

@@ -10,6 +10,7 @@ import type {
   Agent,
   AppSettings,
   Approval,
+  Attachment,
   ApprovalRule,
   ApprovalSnapshot,
   AuditEvent,
@@ -21,6 +22,9 @@ import type {
   Credential,
   DiagnosticPackage,
   Flow,
+  FlowRun,
+  FlowStep,
+  LocalAttachmentMeta,
   Memory,
   Message,
   Model,
@@ -55,8 +59,9 @@ import {
 import { appendAuditEvent, verifyAuditChain, type ChainVerdict } from '../security/audit';
 import { actionDef } from '../policy/risk';
 import { authorize, type PolicyContext } from '../policy/kernel';
-import { makePlan, type Plan } from '../engine/planner';
-import { deterministicProvider, detectIntent, parseIssueCommand, parseIssueLabels, parseIssueThreadCommand, parseNotionDatabase, parseNotionQuery, parsePrCommand, parseQQCommand, parseQQImageCommand, parseWechatCommand, splitCompoundPrompt, INTENT_BY_ID, INTENTS } from '../engine/intents';
+import { describeStep, makePlan, type Plan, type PlannedStep } from '../engine/planner';
+import { deterministicProvider, detectIntent, parseIssueCommand, parseIssueLabels, parseIssueThreadCommand, parseNotionDatabase, parseNotionQuery, parsePrCommand, parseQQCommand, parseQQFileCommand, parseQQImageCommand, parseWechatCommand, splitCompoundPrompt, INTENT_BY_ID, INTENTS } from '../engine/intents';
+import { LocalAttachmentRegistry, type LocalAttachmentErrorCode } from '../chat/local-attachments';
 import { offlineModelPort, type ModelPort } from '../model/port';
 import { ConnectorRegistry, type ConnectorResult } from '../connectors/types';
 import { verifyGitHubToken } from '../connectors/github';
@@ -67,7 +72,7 @@ import { validateConfiguredBase } from '../policy/ssrf';
 import type { SecretStore } from '../model/secrets';
 import type { HttpTransport } from '../net/transport';
 import { planTick } from '../engine/scheduler';
-import { applyRunResult, computeNextRun, permissionSnapshotDrift, shouldFire } from '../engine/flows';
+import { applyRunResult, computeNextRun, flowMetrics, permissionSnapshotDrift, shouldFire, validateFlowStep, type FireReason } from '../engine/flows';
 import { fingerprint } from '../lib/hash';
 import { translate } from '../i18n';
 import { routeMessage, normaliseText, HELP_ENTRIES, type ChatIntent, type CommandId, type RouteRef } from '../chat/router';
@@ -96,6 +101,17 @@ const HOUR = 60 * 60 * 1000;
 
 export type JobKind = 'plan' | 'step' | 'rollback' | 'compensate';
 
+/**
+ * Optional durable audit sink (the Electron shell supplies an append-only JSONL
+ * journal). The store calls `append` fire-and-forget for every new hashed event;
+ * a missing/failed port must never break a user action — localStorage remains the
+ * default and the boot-time `adoptAuditJournal` reconciles the two.
+ */
+export interface AuditJournalPort {
+  /** Append one new hashed event. May return a promise; rejections are ignored here. */
+  append(event: AuditEvent): void | Promise<void>;
+}
+
 export interface Job {
   id: string;
   kind: JobKind;
@@ -110,6 +126,12 @@ export interface PendingRequest {
   sessionId: string;
   prompt: string;
   agentId: string;
+  /** Explicit planner intent (automation flows dispatch with a known workflow). */
+  intentId?: string;
+  /** Set when an automation flow dispatched this request. */
+  flowId?: string;
+  /** Metadata for a local image/file the user attached for a connector send. */
+  localAttachment?: LocalAttachmentMeta;
 }
 
 export interface UiState {
@@ -331,6 +353,9 @@ export class OmniStore {
   /** Where a real connector token is sealed (keychain on desktop, memory in preview). */
   private secretStore: SecretStore | null;
   private readonly windowRole: 'main' | 'mini';
+  private readonly auditJournal?: AuditJournalPort;
+  /** In-memory bytes for composer attachments used by connector steps; never persisted. */
+  private readonly localAttachments = new LocalAttachmentRegistry();
   private readonly shellCommands: {
     minimize: () => boolean;
     openApp?: (app: 'wechat' | 'qq') => Promise<boolean>;
@@ -358,6 +383,8 @@ export class OmniStore {
        * bookkeeping untouched.
        */
       windowRole?: 'main' | 'mini';
+      /** Durable audit journal (Electron shell). Absent in the browser preview/tests. */
+      auditJournal?: AuditJournalPort;
       /** Shell hooks the store may call; injected so `src/core` stays platform-free. */
       shellCommands?: {
         minimize: () => boolean;
@@ -374,6 +401,7 @@ export class OmniStore {
     this.readSecret = options.readSecret ?? (options.secretStore ? (ref) => options.secretStore!.get(ref) : null);
     this.windowRole = options.windowRole ?? 'main';
     this.shellCommands = options.shellCommands ?? { minimize: () => false };
+    this.auditJournal = options.auditJournal;
     const restored = options.persist === false ? null : this.load();
     this.state = restored ?? createInitialState(options.now ?? Date.now());
     this.applyStartupRoute(Boolean(restored));
@@ -745,7 +773,42 @@ export class OmniStore {
     const event = appendAuditEvent(this.state.audit, input);
     this.state.audit = [...this.state.audit, event];
     this.state.auditVerdict = verifyAuditChain(this.state.audit);
+    if (this.auditJournal) {
+      try {
+        const pending = this.auditJournal.append(event);
+        if (pending && typeof (pending as Promise<void>).catch === 'function') {
+          void (pending as Promise<void>).catch(() => undefined);
+        }
+      } catch {
+        // A failed journal append must not roll back the user's action.
+      }
+    }
     return event;
+  }
+
+  /**
+   * Reconcile the in-memory/localStorage audit with a durable journal loaded at boot.
+   *
+   * Only a strictly valid journal is considered. It is adopted when local history is
+   * empty, identical, or a prefix of the journal (a crash before localStorage caught
+   * up, or a cleared profile). A local trail that is ahead, or a divergent history,
+   * keeps the local chain and reports the reason — we never splice two chains.
+   */
+  adoptAuditJournal(events: AuditEvent[]): { adopted: boolean; reason: 'empty' | 'invalid' | 'same' | 'local-ahead' | 'conflict' | 'adopted' } {
+    if (!Array.isArray(events) || events.length === 0) return { adopted: false, reason: 'empty' };
+    if (!verifyAuditChain(events).ok) return { adopted: false, reason: 'invalid' };
+    const local = this.state.audit;
+    const isPrefix = local.every((event, index) => events[index]?.hash === event.hash && events[index]?.seq === event.seq);
+    if (isPrefix && events.length === local.length) return { adopted: false, reason: 'same' };
+    if (isPrefix) {
+      this.state.audit = [...events];
+      this.state.auditVerdict = verifyAuditChain(this.state.audit);
+      this.touch();
+      return { adopted: true, reason: 'adopted' };
+    }
+    const journalIsPrefix = events.every((event, index) => local[index]?.hash === event.hash && local[index]?.seq === event.seq);
+    if (journalIsPrefix) return { adopted: false, reason: 'local-ahead' };
+    return { adopted: false, reason: 'conflict' };
   }
 
   notify(input: Omit<Notification, 'id' | 'createdAt' | 'read'> & { read?: boolean }): void {
@@ -1766,19 +1829,45 @@ export class OmniStore {
     return ok;
   }
 
-  sendPrompt(text: string, agentId?: string, force?: 'task' | 'answer'): string | null {
+  /** Register composer-picked bytes for a connector step; returns only safe metadata. */
+  registerLocalAttachment(input: { name: string; mime: string; size: number; base64: string }):
+    | { ok: true; attachment: LocalAttachmentMeta }
+    | { ok: false; errorCode: LocalAttachmentErrorCode } {
+    const result = this.localAttachments.register(input);
+    return result.ok ? { ok: true, attachment: result.meta } : result;
+  }
+
+  /** Release a local attachment's bytes (after send/cancel/replacement). */
+  dropLocalAttachment(id: string): void {
+    this.localAttachments.drop(id);
+  }
+
+  sendPrompt(
+    text: string,
+    agentId?: string,
+    force?: 'task' | 'answer',
+    options?: { intentId?: string; flowId?: string; localAttachment?: LocalAttachmentMeta; attachments?: Attachment[] },
+  ): string | null {
     const trimmed = text.trim();
     if (!trimmed) return null;
     const sessionId = this.state.ui.selectedSessionId ?? this.newSession();
     // No explicit agent: the session's executor (or the best employee for the request).
     const resolvedAgentId = agentId ?? this.resolveAgentFor(trimmed, sessionId);
+    // Keep only the metadata the Attachment type declares; never File objects or bytes.
+    const attachments: Attachment[] = (options?.attachments ?? []).slice(0, 10).map((attachment) => ({
+      id: String(attachment.id ?? ''),
+      name: String(attachment.name ?? '').slice(0, 180),
+      mime: String(attachment.mime ?? '').slice(0, 120),
+      size: Number.isFinite(attachment.size) ? Number(attachment.size) : 0,
+      ...(attachment.textPreview ? { textPreview: String(attachment.textPreview).slice(0, 4000) } : {}),
+    }));
 
     const route: RouteRef = force === 'task' ? { kind: 'task' } : force === 'answer' ? { kind: 'question' } : routeMessage(trimmed);
     if (route.kind !== 'task') {
       // Answered, not planned: no task, no plan, no policy check. A reply may carry
       // actions/cards, but approvals are never among them — they are explicit cards.
       const answer = this.answerForRoute(route, trimmed, resolvedAgentId);
-      const userMessage: Message = { id: makeId('msg'), sessionId, role: 'user', content: trimmed, attachments: [], createdAt: Date.now() };
+      const userMessage: Message = { id: makeId('msg'), sessionId, role: 'user', content: trimmed, attachments, createdAt: Date.now() };
       // A knowledge question goes to the configured model (free-form answer). The user
       // message is written once; the assistant slot is a placeholder that is replaced
       // in place when the model answers (or with the honest fallback).
@@ -1828,7 +1917,7 @@ export class OmniStore {
       sessionId,
       role: 'user',
       content: trimmed,
-      attachments: [],
+      attachments,
       createdAt: Date.now(),
     };
     this.state.messages = [...this.state.messages, userMessage];
@@ -1844,7 +1933,16 @@ export class OmniStore {
     ];
     this.state.runtime.pending = [
       ...(this.state.runtime.pending ?? []),
-      { taskId, planId, sessionId, prompt: trimmed, agentId: resolvedAgentId },
+      {
+        taskId,
+        planId,
+        sessionId,
+        prompt: trimmed,
+        agentId: resolvedAgentId,
+        ...(options?.intentId ? { intentId: options.intentId } : {}),
+        ...(options?.flowId ? { flowId: options.flowId } : {}),
+        ...(options?.localAttachment ? { localAttachment: options.localAttachment } : {}),
+      },
     ];
     this.touch();
     return taskId;
@@ -2000,7 +2098,7 @@ export class OmniStore {
    * Deterministic clarification (RFC-005): a bare "帮我看看" has no object to plan
    * against. Only a few explicit vague phrasings ask; everything else plans as before.
    */
-  private clarifyQuestions(prompt: string): { text: string; options?: string[] }[] {
+  private clarifyQuestions(prompt: string, pending?: PendingRequest): { text: string; options?: string[] }[] {
     const normalised = normaliseText(prompt);
     const vague = new Set([
       '帮我看看', '看看', '看看这个', '看一下', '帮我看一下', '处理一下', '帮我处理', '处理下',
@@ -2076,11 +2174,11 @@ export class OmniStore {
     return questions;
   }
 
-  private intentClarifyQuestions(prompt: string): { text: string; options?: string[] }[] {
+  private intentClarifyQuestions(prompt: string, pending?: PendingRequest): { text: string; options?: string[] }[] {
     // A valid compound plan is already complete for every segment; asking a single-intent
     // question would answer only half of it.
     if (splitCompoundPrompt(prompt)) return [];
-    const qq = this.qqClarifyQuestions(prompt);
+    const qq = this.qqClarifyQuestions(prompt, pending?.localAttachment);
     if (qq.length > 0) return qq;
     const wechat = this.wechatClarifyQuestions(prompt);
     if (wechat.length > 0) return wechat;
@@ -2103,13 +2201,19 @@ export class OmniStore {
    * defaults. Whatever the command is missing is asked as a clarification before a plan
    * exists (and before any approval can be raised).
    */
-  private qqClarifyQuestions(prompt: string): { text: string; options?: string[] }[] {
+  private qqClarifyQuestions(prompt: string, localAttachment?: LocalAttachmentMeta): { text: string; options?: string[] }[] {
     const intentId = detectIntent(prompt).intent.id;
     const questions: { text: string; options?: string[] }[] = [];
     if (intentId === 'sendQQImage') {
       const parsed = parseQQImageCommand(prompt);
       if (!parsed.target) questions.push({ text: this.t(parsed.group ? 'chat.clarify.qqGroup' : 'chat.clarify.qqTarget') });
-      if (!parsed.imageUrl) questions.push({ text: this.t('chat.clarify.qqImage') });
+      if (!parsed.imageUrl && localAttachment?.kind !== 'image') questions.push({ text: this.t('chat.clarify.qqImage') });
+      return questions;
+    }
+    if (intentId === 'sendQQFile') {
+      const parsed = parseQQFileCommand(prompt);
+      if (!parsed.target) questions.push({ text: this.t(parsed.group ? 'chat.clarify.qqGroup' : 'chat.clarify.qqTarget') });
+      if (localAttachment?.kind !== 'file') questions.push({ text: this.t('chat.clarify.qqFile') });
       return questions;
     }
     if (intentId !== 'sendQQMessage') return [];
@@ -2144,6 +2248,8 @@ export class OmniStore {
       hasCompensableSideEffects: false,
       intentId: 'generic',
       planId: pending.planId,
+      ...(pending.flowId ? { flowId: pending.flowId } : {}),
+      ...(pending.localAttachment ? { localAttachment: pending.localAttachment } : {}),
       questions: questions.map((question) => ({
         id: makeId('q'),
         text: question.text,
@@ -2205,14 +2311,28 @@ export class OmniStore {
       let cursor = 0;
       const target = parsed.target ?? (cleaned[cursor] ?? '');
       if (!parsed.target) cursor += 1;
-      const imageUrl = parsed.imageUrl ?? (cleaned[cursor] ?? '');
-      if (!parsed.imageUrl) cursor += 1;
+      const localImage = !parsed.imageUrl && task.localAttachment?.kind === 'image';
+      const imageUrl = parsed.imageUrl ?? (localImage ? undefined : (cleaned[cursor] ?? ''));
+      if (!parsed.imageUrl && !localImage) cursor += 1;
       const caption = parsed.message ?? ((cleaned[cursor] ?? '') || undefined);
-      if (target && imageUrl) {
+      if (target && (imageUrl || localImage)) {
+        const suffix = caption ? ` 并说：${caption}` : '';
+        const location = imageUrl ? `：${imageUrl}` : '';
+        enriched = parsed.group
+          ? `${task.prompt}\n在 QQ 群 ${target} 发图片${location}${suffix}`
+          : `${task.prompt}\n给${target}发 QQ 图片${location}${suffix}`;
+      }
+    } else if (detectIntent(task.prompt).intent.id === 'sendQQFile') {
+      const parsed = parseQQFileCommand(task.prompt);
+      let cursor = 0;
+      const target = parsed.target ?? (cleaned[cursor] ?? '');
+      if (!parsed.target) cursor += 1;
+      const caption = parsed.message ?? ((cleaned[cursor] ?? '') || undefined);
+      if (target && task.localAttachment?.kind === 'file') {
         const suffix = caption ? ` 并说：${caption}` : '';
         enriched = parsed.group
-          ? `${task.prompt}\n在 QQ 群 ${target} 发图片：${imageUrl}${suffix}`
-          : `${task.prompt}\n给${target}发 QQ 图片：${imageUrl}${suffix}`;
+          ? `${task.prompt}\n在 QQ 群 ${target} 发文件${suffix}`
+          : `${task.prompt}\n给${target}发 QQ 文件${suffix}`;
       }
     } else if (detectIntent(task.prompt).intent.id === 'wechatDraft') {
       const parsed = parseWechatCommand(task.prompt);
@@ -2341,6 +2461,8 @@ export class OmniStore {
       sessionId: task.sessionId,
       prompt: enriched,
       agentId: task.agentId,
+      ...(task.flowId ? { flowId: task.flowId } : {}),
+      ...(task.localAttachment ? { localAttachment: task.localAttachment } : {}),
     };
     const plan = this.annotateCompoundPlan(
       makePlan(enriched, {
@@ -2349,6 +2471,7 @@ export class OmniStore {
         policy: this.policyFor(task.agentId),
         now: Date.now(),
         idFactory: (prefix) => makeId(prefix),
+        ...(task.localAttachment ? { localAttachment: task.localAttachment } : {}),
       }),
     );
     const finalPlan: Plan = { ...plan, id: task.planId };
@@ -2399,13 +2522,13 @@ export class OmniStore {
     choice: { intentId?: string; prose?: string; questions?: string[] } = {},
   ): void {
     const fromModel = (choice.questions ?? []).map((question) => question.trim()).filter((question) => question.length > 0).slice(0, 3);
-    const local = this.clarifyQuestions(pending.prompt);
+    const local = this.clarifyQuestions(pending.prompt, pending);
     const questions =
       fromModel.length > 0
         ? fromModel.map((text) => ({ text }))
         : local.length > 0
           ? local
-          : this.intentClarifyQuestions(pending.prompt);
+          : this.intentClarifyQuestions(pending.prompt, pending);
     if (questions.length > 0) {
       this.raiseClarification(pending, questions);
       return;
@@ -2417,12 +2540,13 @@ export class OmniStore {
         policy: this.policyFor(pending.agentId),
         now: Date.now(),
         idFactory: (prefix) => makeId(prefix),
-        ...(choice.intentId ? { intentId: choice.intentId } : {}),
+        ...(choice.intentId ?? pending.intentId ? { intentId: choice.intentId ?? pending.intentId } : {}),
         ...(choice.prose ? { prose: choice.prose } : {}),
+        ...(pending.localAttachment ? { localAttachment: pending.localAttachment } : {}),
       }),
     );
     const finalPlan: Plan = { ...plan, id: pending.planId };
-    const task = this.taskFromPlan(finalPlan, pending.sessionId, pending.taskId);
+    const task = this.taskFromPlan(finalPlan, pending.sessionId, pending.taskId, pending.flowId, pending.localAttachment);
     this.state.tasks = [...this.state.tasks, task];
     this.commitPlan(pending.taskId, pending, finalPlan);
   }
@@ -2508,7 +2632,7 @@ export class OmniStore {
     this.scheduleNextStep(task.id);
   }
 
-  private taskFromPlan(plan: Plan, sessionId: string, taskId: string): Task {
+  private taskFromPlan(plan: Plan, sessionId: string, taskId: string, flowId?: string, localAttachment?: LocalAttachmentMeta): Task {
     const steps: Step[] = plan.steps.map((step) => ({
       id: step.id,
       taskId,
@@ -2542,6 +2666,8 @@ export class OmniStore {
       hasCompensableSideEffects: false,
       intentId: plan.intentId,
       planId: plan.id,
+      ...(flowId ? { flowId } : {}),
+      ...(localAttachment ? { localAttachment } : {}),
     };
   }
 
@@ -3268,21 +3394,211 @@ export class OmniStore {
     this.touch();
   }
 
+  /** Live values a condition trigger can read (derived from workspace state only). */
+  flowMetricSnapshot(): Record<string, number> {
+    return flowMetrics({
+      approvals: this.state.approvals,
+      tasks: this.state.tasks,
+      notifications: this.state.notifications,
+      flows: this.state.flows,
+    });
+  }
+
+  private flowPromptFor(flow: Flow, step: FlowStep): string {
+    const intent = step.intentId ? INTENT_BY_ID.get(step.intentId) : undefined;
+    const label = intent ? this.t(intent.titleKey) : this.t('intent.generic.title');
+    return `${flow.name}: ${label}`;
+  }
+
+  /**
+   * A flow `connectorAction` enters the same task pipeline as a typed command:
+   * policy dry run, approval/confirm gate, audit, replay. Nothing bypasses it.
+   */
+  private dispatchFlowConnectorAction(flow: Flow, step: FlowStep, now: number): { ok: boolean; taskId: string; errorCode?: string } {
+    const connector = step.connector ?? 'local';
+    const action = step.action ?? '';
+    const params = step.params && typeof step.params === 'object' && !Array.isArray(step.params) ? step.params : {};
+    const def = actionDef(action);
+    const tool = `${connector}.${action}`;
+    const agentId = step.agentId ?? flow.actions.find((entry) => entry.kind === 'dispatchAgent' && entry.agentId)?.agentId ?? this.defaultAgentId();
+    const resource = String(params.repo ?? params.path ?? params.query ?? params.target ?? connector);
+    const decision = authorize({ agentId, service: connector, action, resource, params, type: def.type }, this.policyFor(agentId));
+    const planned: PlannedStep = {
+      id: makeId('step'),
+      index: 0,
+      intentId: 'flowAction',
+      titleKey: def.labelKey,
+      service: connector,
+      action,
+      tool,
+      params,
+      riskLevel: decision.riskLevel,
+      reversibility: decision.reversibility,
+      describe: describeStep({ service: connector, action, tool, params }, decision.riskLevel, decision.reversibility),
+      decision,
+    };
+    const prompt = `${flow.name}: ${action}`;
+    const planId = makeId('plan');
+    const blocked = decision.verdict === 'block';
+    const plan: Plan = {
+      id: planId,
+      intentId: 'flowAction',
+      titleKey: 'intent.flowAction.title',
+      titleText: `${flow.name} · ${action}`,
+      prompt,
+      steps: [planned],
+      riskLevel: decision.riskLevel,
+      reversibility: decision.reversibility,
+      needsConfirm: !blocked && decision.verdict === 'confirm',
+      needsApproval: !blocked && decision.verdict === 'approve',
+      blocked: blocked
+        ? { stepIndex: 0, errorCode: decision.errorCode ?? 'SEC_REDLINE_BLOCKED', reasonKeys: decision.reasonKeys }
+        : null,
+      providerId: deterministicProvider.id,
+      rationale: `flow:${flow.id}`,
+      agentId,
+      createdAt: now,
+      chosenBy: 'scanner',
+    };
+    const sessionId = this.state.ui.selectedSessionId ?? this.newSession();
+    const taskId = makeId('task');
+    const task = this.taskFromPlan(plan, sessionId, taskId, flow.id);
+    this.state.tasks = [...this.state.tasks, task];
+    this.commitPlan(taskId, { taskId, planId, sessionId, prompt, agentId, flowId: flow.id }, plan);
+    return plan.blocked
+      ? { ok: false, taskId, errorCode: plan.blocked.errorCode }
+      : { ok: true, taskId };
+  }
+
+  /**
+   * Execute one flow run: validate → dispatch every action in order → record the
+   * outcome, apply failure streaks/auto-pause and write one audit event. Actions are
+   * real: dispatchAgent materialises a plan/task, notify raises a notification, and
+   * connectorAction goes through the ordinary policy/approval pipeline.
+   */
+  private executeFlow(flow: Flow, reason: FireReason | 'manual', now: number, actor: 'you' | 'system', advanceSchedule: boolean): void {
+    const actions: NonNullable<FlowRun['actions']> = [];
+    const taskIds: string[] = [];
+    let result: FlowRun['result'] = 'success';
+    let errorCode: string | undefined;
+
+    if (this.state.eStop) {
+      result = 'paused';
+      errorCode = 'ESTOP_ACTIVE';
+    } else {
+      const drift = permissionSnapshotDrift(flow.permissionSnapshot, this.availablePermissions());
+      if (drift.length > 0) {
+        result = 'failed';
+        errorCode = 'FLOW_PERMISSION_REVOKED';
+      }
+    }
+
+    if (result === 'success') {
+      for (const step of flow.actions) {
+        const verdict = validateFlowStep(step);
+        if (!verdict.ok) {
+          result = 'failed';
+          errorCode = verdict.errorCode ?? 'FLOW_INVALID_ACTION';
+          actions.push({ stepId: step.id, kind: step.kind, status: 'failed', ...(errorCode ? { errorCode } : {}) });
+          break;
+        }
+        if (step.kind === 'dispatchAgent') {
+          const agent = step.agentId ? this.agent(step.agentId) : undefined;
+          const intentOk = Boolean(step.intentId && INTENT_BY_ID.has(step.intentId));
+          if (!agent || agent.status === 'disabled' || agent.status === 'offline' || !intentOk) {
+            result = 'failed';
+            errorCode = 'FLOW_INVALID_ACTION';
+            actions.push({ stepId: step.id, kind: step.kind, status: 'failed', errorCode });
+            break;
+          }
+        }
+      }
+    }
+
+    if (result === 'success') {
+      for (const step of flow.actions) {
+        if (step.kind === 'dispatchAgent') {
+          const prompt = this.flowPromptFor(flow, step);
+          const taskId = this.sendPrompt(prompt, step.agentId, 'task', { intentId: step.intentId, flowId: flow.id });
+          if (taskId) {
+            taskIds.push(taskId);
+            actions.push({ stepId: step.id, kind: step.kind, status: 'done', taskId });
+          } else {
+            result = 'failed';
+            errorCode = 'FLOW_ACTION_FAILED';
+            actions.push({ stepId: step.id, kind: step.kind, status: 'failed', errorCode });
+            break;
+          }
+        } else if (step.kind === 'notify') {
+          const title = typeof step.params.title === 'string' ? step.params.title.trim().slice(0, 200) : '';
+          if (!title) {
+            result = 'failed';
+            errorCode = 'FLOW_INVALID_ACTION';
+            actions.push({ stepId: step.id, kind: step.kind, status: 'failed', errorCode });
+            break;
+          }
+          this.notify({ type: 'info', titleKey: 'notif.flowNotify', params: { flow: flow.name, note: title }, sourceRef: { kind: 'flow', id: flow.id } });
+          actions.push({ stepId: step.id, kind: step.kind, status: 'done' });
+        } else {
+          const dispatched = this.dispatchFlowConnectorAction(flow, step, now);
+          if (dispatched.taskId) taskIds.push(dispatched.taskId);
+          if (dispatched.ok) {
+            actions.push({ stepId: step.id, kind: step.kind, status: 'done', taskId: dispatched.taskId });
+          } else {
+            result = 'failed';
+            errorCode = dispatched.errorCode ?? 'FLOW_ACTION_FAILED';
+            actions.push({ stepId: step.id, kind: step.kind, status: 'failed', taskId: dispatched.taskId, errorCode });
+            break;
+          }
+        }
+      }
+    }
+
+    const outcome = applyRunResult(flow, result === 'success' ? 'success' : 'failed', this.state.eStop);
+    if (this.state.eStop) result = 'paused';
+
+    const run: FlowRun = {
+      at: now,
+      result,
+      reason,
+      ...(taskIds[0] ? { taskId: taskIds[0] } : {}),
+      ...(taskIds.length > 0 ? { taskIds } : {}),
+      actions,
+      ...(errorCode ? { errorCode } : {}),
+    };
+    this.state.flows = this.state.flows.map((entry) =>
+      entry.id === flow.id
+        ? {
+            ...entry,
+            status: outcome.status,
+            enabled: outcome.status === 'enabled',
+            failureStreak: outcome.failureStreak,
+            autoPauseReason: outcome.autoPauseReason,
+            lastRun: now,
+            nextRun: advanceSchedule && reason === 'schedule' ? computeNextRun(entry, now) : entry.nextRun,
+            runs: [run, ...entry.runs].slice(0, 12),
+          }
+        : entry,
+    );
+    if (outcome.pausedNow) {
+      this.notify({ type: 'flowPaused', titleKey: 'notif.flowPaused', params: { flow: flow.name }, sourceRef: { kind: 'flow', id: flow.id } });
+    }
+    this.record({
+      actor,
+      agent: 'user',
+      action: 'flow.run',
+      resource: flow.id,
+      params: { reason, actions: actions.length, tasks: taskIds.length, ...(errorCode ? { error: errorCode } : {}) },
+      result: result === 'success' ? 'success' : result === 'paused' ? 'blocked' : 'failure',
+      ...(taskIds[0] ? { taskId: taskIds[0] } : {}),
+      ...(errorCode ? { errorCode } : {}),
+    });
+  }
+
   runFlowNow(flowId: string): void {
     const flow = this.state.flows.find((entry) => entry.id === flowId);
     if (!flow || flow.status !== 'enabled') return;
-    // A flow run materialises a real Task so it is observable like any other job.
-    const action = flow.actions.find((entry) => entry.kind === 'dispatchAgent');
-    if (action?.agentId) {
-      const prompt = action.intentId ? this.t(action.intentId === 'triageInbox' ? 'intent.triageInbox.title' : 'intent.generic.title') : flow.name;
-      this.sendPrompt(prompt, action.agentId);
-    }
-    this.state.flows = this.state.flows.map((entry) =>
-      entry.id === flowId
-        ? { ...entry, lastRun: Date.now(), runs: [{ at: Date.now(), result: 'success' as const }, ...entry.runs].slice(0, 12), failureStreak: 0 }
-        : entry,
-    );
-    this.record({ actor: 'you', agent: 'user', action: 'flow.run', resource: flowId, params: {}, result: 'success' });
+    this.executeFlow(flow, 'manual', Date.now(), 'you', false);
     this.touch();
   }
 
@@ -3908,28 +4224,10 @@ export class OmniStore {
     }
 
     for (const flow of [...this.state.flows]) {
-      const reason = shouldFire(flow, now, { inbox_unread: 58, open_prs: 3 });
+      const reason = shouldFire(flow, now, this.flowMetricSnapshot());
       if (!reason) continue;
       if (reason === 'condition' && now - (flow.lastRun ?? 0) < 30 * 60 * 1000) continue;
-      const drift = permissionSnapshotDrift(flow.permissionSnapshot, this.availablePermissions());
-      const outcome = applyRunResult(flow, drift.length > 0 ? 'failed' : 'success', this.state.eStop);
-      this.state.flows = this.state.flows.map((entry) =>
-        entry.id === flow.id
-          ? {
-              ...entry,
-              status: outcome.status,
-              enabled: outcome.status === 'enabled',
-              failureStreak: outcome.failureStreak,
-              autoPauseReason: outcome.autoPauseReason,
-              lastRun: now,
-              nextRun: computeNextRun(entry, now),
-              runs: [{ at: now, result: drift.length > 0 ? ('failed' as const) : ('success' as const) }, ...entry.runs].slice(0, 12),
-            }
-          : entry,
-      );
-      if (outcome.pausedNow) {
-        this.notify({ type: 'flowPaused', titleKey: 'notif.flowPaused', params: { flow: flow.name }, sourceRef: { kind: 'flow', id: flow.id } });
-      }
+      this.executeFlow(flow, reason, now, 'system', true);
       dirty = true;
     }
 
@@ -4035,20 +4333,50 @@ export class OmniStore {
       }
     }
     const adapter = this.connectors.resolve(step.service);
-    let result: ConnectorResult;
-    try {
-      result = await adapter.execute(
-        { service: step.service, action: step.action, resource: String(step.input.repo ?? step.input.path ?? step.input.query ?? step.service), params: step.input },
-        {
-          ...(credential ? { tokenRef: credential.tokenRef } : {}),
-          ...(credential?.baseUrl ? { baseUrl: credential.baseUrl } : {}),
-          transport: this.transport as HttpTransport,
-          ...(this.readSecret ? { readSecret: this.readSecret } : {}),
-        },
-      );
-    } catch (error) {
-      result = { ok: false, errorCode: 'NET_ERROR', summary: { message: String((error as Error).message ?? error).slice(0, 120) } };
+    let result: ConnectorResult | undefined;
+    // Local image/file: bytes live only in the in-memory registry. Inject them into
+    // THIS connector call only — never into step.input, snapshots, audit or localStorage.
+    const localMeta = step.input.localAttachment as LocalAttachmentMeta | undefined;
+    let executionParams: Record<string, unknown> = step.input;
+    let localAttachmentId: string | undefined;
+    if (localMeta && typeof localMeta === 'object' && typeof localMeta.id === 'string') {
+      const payload = this.localAttachments.get(localMeta.id);
+      if (!payload) {
+        result = {
+          ok: false,
+          errorCode: 'CONN_ATTACHMENT_UNAVAILABLE',
+          summary: { action: step.action, reason: 'attachment-unavailable' },
+        };
+      } else {
+        localAttachmentId = payload.id;
+        executionParams =
+          payload.kind === 'image'
+            ? { ...step.input, imageBase64: payload.base64, imageMime: payload.mime }
+            : { ...step.input, fileBase64: payload.base64, fileMime: payload.mime, fileName: payload.name };
+      }
     }
+    if (!result) {
+      try {
+        result = await adapter.execute(
+          {
+            service: step.service,
+            action: step.action,
+            resource: String(step.input.repo ?? step.input.path ?? step.input.query ?? step.input.target ?? step.service),
+            params: executionParams,
+          },
+          {
+            ...(credential ? { tokenRef: credential.tokenRef } : {}),
+            ...(credential?.baseUrl ? { baseUrl: credential.baseUrl } : {}),
+            transport: this.transport as HttpTransport,
+            ...(this.readSecret ? { readSecret: this.readSecret } : {}),
+          },
+        );
+      } catch (error) {
+        result = { ok: false, errorCode: 'NET_ERROR', summary: { message: String((error as Error).message ?? error).slice(0, 120) } };
+      }
+    }
+    // One-shot bytes: free them after the send attempt whether it succeeded or failed.
+    if (localAttachmentId && result) this.localAttachments.drop(localAttachmentId);
 
     if (result.ok) {
       if (credential && credential.tokenRef.startsWith('vault:connector:')) {

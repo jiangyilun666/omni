@@ -109,6 +109,75 @@ This changelog has exactly four sections:
   `tests/e2e-mock.test.ts` (9 assertions) that executes the credential-gated e2e
   loop against `node:http` doubles so CI proves it instead of skipping it.
 
+- **QQ local images and files (OneBot, 2026-12-16).** New `sendQQFile` intent
+  (`parseQQFileCommand`: private/group/caption/partial forms) and a composer path for
+  **local** images: attach a file in the chat composer, then say “给张三发 QQ 图片” /
+  “给张三发 QQ 文件” (optional “并说：…”). A new in-memory `LocalAttachmentRegistry`
+  validates the payload (images ≤5 MB png/jpeg/webp; files ≤8 MB; attachment MIME
+  allowlist; name/base64/size checks) and exposes only metadata
+  (`{id,name,mime,size,kind}`) to the planner, approval snapshot, audit and localStorage;
+  the store injects `imageBase64`/`fileBase64` into that single connector call and drops
+  the bytes afterwards. OneBot sends `image` segments with `base64://…` or uploads via
+  `/upload_private_file` / `/upload_group_file` (optional caption as a following text
+  message) with base64 never appearing in outputs, summaries or audit. ClarifyCard keeps
+  the attachment through a missing-recipient answer; if the bytes are gone after a
+  restart the step fails honestly with the new `CONN_ATTACHMENT_UNAVAILABLE` error and
+  makes no gateway call. 11 assertions in `tests/qq-local.test.ts`; the loopback OneBot
+  double gained upload routes. Not yet verified against a real NapCat/LLOneBot gateway.
+- **Flow automation engine (2026-12-16).** `flowMetrics()` replaces the hard-coded
+  sample numbers with live workspace metrics (`pending_approvals`, `active_tasks`,
+  `queued_tasks`, `failed_tasks`, `unread_notifications`, `enabled_flows`);
+  `validateFlowStep()` rejects bad/unknown actions before anything is dispatched. The
+  tick and “Run now” call one `executeFlow()` engine: `dispatchAgent` materialises a
+  real plan/task with its flow intent + `flowId`; `notify` raises a real notification;
+  `connectorAction` builds a one-step plan through the ordinary policy dry-run,
+  approval/confirm gate, audit and replay pipeline; runs record per-action statuses,
+  task ids, reason and error code, apply failure streaks/auto-pause, pause on e-stop,
+  and fail on permission drift. The flow wizard gained an agent selector and validated
+  JSON parameters for connector actions; sample metrics/default condition/help text use
+  the live metric names; the seeded condition flow is now an approval-backlog reminder.
+  11 assertions in `tests/flow-engine.test.ts`. Limits: `retryPolicy` is stored/displayed
+  but automatic retries are not implemented; connector metrics (e.g. unread mail) are
+  absent rather than fabricated; a connector action counts as dispatched once admitted
+  to approval/confirm.
+- **Durable audit journal (JSONL in the Electron main process, 2026-12-16).**
+  `electron/audit-journal.cjs` appends one hashed `AuditEvent` JSON per line to
+  `<userData>/audit.jsonl`, re-validating shape + the core hash chain + `seq`/`prevHash`
+  in main, deduping idempotent retries, bounding line/event/read sizes, writing complete
+  lines with `writeSync`+`fsyncSync` and refusing to reset/truncate a corrupt journal.
+  New IPC `omni:audit-read` / `omni:audit-append` (main/mini senders only) + preload +
+  bridge; `src/app/audit-journal.ts` provides a single-flight bounded append queue with
+  diagnostics and a boot loader that calls `store.adoptAuditJournal()` (adopts only a
+  strictly valid journal extending the local chain; never splices). `main.tsx` wires
+  the port without blocking first paint; browser preview stays localStorage-only. 34
+  assertions in `tests/audit-journal.test.ts` + 4 in `tests/electron-main.test.ts`.
+  Limits: localStorage remains the store policy reads; no SQLite; no external
+  anchoring; file-only fsync (no directory fsync on Windows); a partial final line is
+  reported and never trusted; two windows sharing one profile can diverge (a stale
+  chain is rejected, never reset).
+- **Session search across messages + batch export (2026-12-16).** New
+  `searchSessions()` matches title (localized), message content and attachment names
+  with literal case-insensitive matching (no user-built regex; CJK-safe), bounded plain
+  snippets and chronological matches; the History page now filters by message content
+  with snippets/counts and a query-specific empty state. `buildBatchExport()` produces
+  one Markdown document (localized header + existing per-session export) or a JSON
+  bundle with metadata-only attachments (no `textPreview`, contents or drafts);
+  `exportSessions()` reuses the desktop save dialog / browser download; the History page
+  adds row checkboxes, select-all/clear, Markdown/JSON switch and Export-selected with
+  toasts. 19 new en/zh keys in `src/features/history/strings.ts`; 13 + 12 + 3 assertions
+  in `tests/chat-export.test.ts`, `tests/session-search.test.ts`,
+  `tests/history-strings.test.ts`.
+- **Third open-source sibling: `omni-connector-contract`.** The connector protocol +
+  closed error vocabulary, a validated **Connector Action Manifest** (21 issue codes) and
+  TOCTOU **approval fingerprint** helpers (`approvalMatches`, `assertApprovalMatches`)
+  are now a standalone Apache-2.0, zero-dependency project with 30 test cases and a
+  pre-release `v0.1.0-preview.1`: https://github.com/jiangyilun666/omni-connector-contract.
+  The README’s siblings section now lists all three projects (omni-trust,
+  omni-model-sign, omni-connector-contract).
+- **Suite at the end of this pass:** **933 passing assertions / 5 credential-gated skips
+  / 64 test files** (62 files green, 2 skipped), plus flow/QQ/audit/search suites listed
+  above; `pnpm verify` components (typecheck, docs, machines, build) green.
+
 ## Simulated
 
 Each of these says so in the UI; none is presented as real work.
@@ -389,7 +458,9 @@ Stated plainly, because a trust-first product's credibility depends on it.
   environment. Their protocol behaviour is tested against loopback API doubles
   (GitHub, Gitea, Notion and OneBot suites), plus OAuth PKCE tests. `pnpm
   test:e2e:github` (read-only PAT) exists for the credentialed run; it was not
-  possible here.
+  possible here. In particular, QQ **local file uploads**
+  (`upload_private_file`/`upload_group_file`) and base64 image segments were only
+  exercised against the loopback OneBot double, not a real NapCat/LLOneBot gateway.
 - **Electron was verified on one host only**: Windows 11, Electron 33.4.11, a
   single 1920×1080 display at 125 % scaling. macOS and Linux targets are
   configured but have never been built or run. Four checklist rows are
@@ -401,13 +472,13 @@ Stated plainly, because a trust-first product's credibility depends on it.
 - **No signed installer exists.** No code-signing certificates are available here;
   `electron-builder.yml` carries the signing/notarisation hooks but no signed
   build, and `publish: null` means no update feed.
-- **CI first ran on the first push; the fixes are public.** Runs #1–#2 were red for
-  three reasons only: gitleaks flagged two cron-preset expressions in
-  `src/core/engine/cron.ts` and the deliberately public development signing key;
-  the accessibility job lacked a Playwright install. Both were fixed in public
-  commits (`42baa59`, `9e3597a`); run #3 is green on all four jobs (`verify`,
-  `e2e`, `accessibility`, `secret scanning`). Live-credentialed e2e runs remain
-  unexecuted (see above).
+- **CI runs on every push.** Runs #1–#2 were red for three reasons only: gitleaks
+  flagged two cron-preset expressions in `src/core/engine/cron.ts` and the
+  deliberately public development signing key; the accessibility job lacked a
+  Playwright install. Both were fixed in public commits (`42baa59`, `9e3597a`);
+  run #3 was the first fully green run on all four jobs (`verify`, `e2e`,
+  `accessibility`, `secret scanning`). Later runs are visible on the repository’s
+  Actions page; live-credentialed e2e runs remain unexecuted (see above).
 - **Automated accessibility audit done, manual assistive-tech testing not done.**
   `pnpm a11y` (axe-core, WCAG 2.1 A/AA) over the 18 production routes reports
   **0 violations** (the first pass found 40 issues in 3 rules, all fixed). This is a
@@ -427,16 +498,25 @@ Stated plainly, because a trust-first product's credibility depends on it.
 - **One accent colour token per theme** (RFC-002). Applying an accent that fails AA
   in the *other* theme is allowed with an explicit warning; the proper two-token
   design is a V1.1 data-model change.
-- **Persistence is `localStorage`.** The audit log is not in SQLite: Electron 33
+- **Persistence: localStorage + an append-only JSONL audit journal.** The store
+  still persists the workspace and policy reads in `localStorage`; Electron 33
   bundles Node 20.18, so `node:sqlite` (Node ≥ 22.5) is unavailable in the main
-  process, and a native module would need an Electron ABI rebuild. The store
-  already isolates the `load`/`flush` seam for the swap.
+  process without an ABI rebuild, and SQLite is still not used. The audit chain is
+  now also copied to an append-only, hash-validated, per-line-fsynced
+  `userData/audit.jsonl` (see Implemented), reconciled at boot without splicing a
+  divergent chain. Limits: localStorage remains authoritative for policy; no
+  external anchoring; file-only fsync (no directory fsync on Windows); a partial
+  final line is reported and never trusted; two windows sharing a profile can
+  diverge (a stale chain is rejected, never reset).
 - **No auto-updater; no clipboard/screen permission flows.** OS notifications are
   implemented (desktop via `omni:notify`; in-app always). Update channels and
   signing are configured but there is no updater client.
 - **Connectors:** GitHub, Gitea, Notion and QQ (OneBot 11) are real connectors in
-  this build; Gmail is demo-only; WeChat is a draft helper and never sends; QQ
-  does not yet send local image files; the cloud-model entry is paused.
+  this build; Gmail is demo-only; WeChat is a draft helper and never sends; QQ can
+  now send **local** images/files attached in the composer (images ≤5 MB,
+  files ≤8 MB), but attachment bytes live only in memory — after a restart a pending
+  approval fails honestly with `CONN_ATTACHMENT_UNAVAILABLE` and the file must be
+  re-attached; the cloud-model entry is paused.
 - **Model pricing is not tracked.** Token counts are recorded; cost is 0 and the
   UI says so rather than inventing a price.
 - **The browser preview keeps the provider key in memory only.** After a reload the
@@ -454,4 +534,17 @@ Stated plainly, because a trust-first product's credibility depends on it.
   to the paused signing work.
 - **UI edge coverage is store-level for many interactions**, with browser probes
   covering key flows; the real-binary checklist is manual and the screenshots in
-  `docs/shots/` were regenerated after the capsule removal.
+  `docs/shots/` were regenerated after the capsule removal. The new History
+  search/batch-export controls and the flow-wizard connector params field are covered
+  by tsc + i18n/string/node tests, not by an automated DOM click-through.
+- **Flows:** conditions only read live workspace metrics (`pending_approvals`,
+  `active_tasks`, `queued_tasks`, `failed_tasks`, `unread_notifications`,
+  `enabled_flows`); connector metrics such as unread mail are absent rather than
+  fabricated. `retryPolicy` is stored and displayed but automatic retry/backoff is not
+  implemented yet. A `connectorAction` counts as dispatched once admitted to the
+  ordinary approval/confirm pipeline; the resulting task can still be rejected or
+  blocked.
+- **JSONL audit journal:** there is no SQLite store and no external anchoring; fsync is
+  on the file descriptor only (not the directory on Windows); a corrupt journal is
+  reported, never auto-repaired; the in-process cache revalidates on size+mtime (an
+  out-of-process rewrite preserving both is not noticed until reload).

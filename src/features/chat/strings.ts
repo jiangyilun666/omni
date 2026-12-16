@@ -74,6 +74,7 @@ const PAIRS: [key: string, en: string, zh: string][] = [
   ['chat.clarify.notionDatabase', 'Which Notion database? (name or id)', '要查看哪个 Notion 数据库？（名称或 id）'],
 
   ['chat.clarify.qqImage', 'What is the image URL? (https://…)', '要发送的图片地址是什么？（https://…）'],
+  ['chat.clarify.qqFile', 'Attach the file to send with the paperclip, then send again.', '请先用回形针附加要发送的文件，然后重新发送。'],
   ['chat.clarify.wechatTarget', 'Who should receive the WeChat message? (contact name)', '要发给哪位微信联系人？'],
   ['chat.clarify.wechatMessage', 'What should the message say?', '要发送的消息内容是什么？'],
   ['chat.wechatDraft.ready', 'Copied to clipboard. WeChat is open — pick “{target}”, paste, and press send. Omni never presses send for you.', '已把消息复制到剪贴板并打开微信——请选择「{target}」粘贴并发送。Omni 不会代你按下发送。'],

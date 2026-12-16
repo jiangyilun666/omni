@@ -68,6 +68,19 @@ export interface Attachment {
 }
 
 /**
+ * Metadata for a locally attached image/file queued for a connector send (QQ local
+ * image / file). Bytes stay in the in-memory registry; only this metadata is stored in
+ * plans, approvals, audit and localStorage.
+ */
+export interface LocalAttachmentMeta {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  kind: 'image' | 'file';
+}
+
+/**
  * An action attached to an assistant reply. The renderer turns it into a chip or a card
  * button; the *kind* decides where it may execute:
  *   command  — safe UI operation (switch theme, stop/retry a named task, open search)
@@ -172,6 +185,10 @@ export interface Task {
   hasCompensableSideEffects: boolean;
   intentId: string;
   planId: string;
+  /** Set when this task was dispatched by an automation flow. */
+  flowId?: string;
+  /** Local attachment metadata carried across a clarification round-trip. */
+  localAttachment?: LocalAttachmentMeta;
   /**
    * Open clarification questions. Present while the task is `awaitingInput`; answered
    * questions are written to the transcript and the audit log, then cleared.
@@ -366,6 +383,27 @@ export interface FlowStep {
   params: Record<string, unknown>;
 }
 
+export interface FlowRunAction {
+  stepId: string;
+  kind: FlowStep['kind'];
+  status: 'done' | 'failed' | 'skipped';
+  taskId?: string;
+  errorCode?: string;
+}
+
+export interface FlowRun {
+  at: number;
+  result: 'success' | 'failed' | 'paused';
+  /** Set when the run produced exactly one task (kept for older readers). */
+  taskId?: string;
+  /** Every task dispatched during this run. */
+  taskIds?: string[];
+  /** schedule | condition | manual */
+  reason?: 'schedule' | 'condition' | 'manual';
+  actions?: FlowRunAction[];
+  errorCode?: string;
+}
+
 export interface Flow {
   id: string;
   name: string;
@@ -382,7 +420,7 @@ export interface Flow {
   failureStreak: number;
   autoPauseReason?: 'failureStreak' | 'permissionRevoked' | 'estop';
   retryPolicy: { attempts: number; intervalMinutes: number };
-  runs: { at: number; result: 'success' | 'failed' | 'paused'; taskId?: string }[];
+  runs: FlowRun[];
   descriptionKey?: string;
 }
 

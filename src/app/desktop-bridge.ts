@@ -13,6 +13,7 @@ import { useEffect } from 'react';
 import type { WindowState } from '../core/machines/window';
 import { activeTaskStatuses } from '../core/machines/task';
 import { useAppState, useStore } from './store-context';
+import type { AuditAppendResult, AuditReadResult } from './audit-journal';
 
 export interface OmniBridge {
   isDesktop: boolean;
@@ -58,6 +59,13 @@ export interface OmniBridge {
   writeClipboard?: (text: string) => Promise<boolean>;
   /** Show a native OS notification (bounded plain text). */
   notify?: (input: { title: string; body?: string }) => Promise<{ ok: true; shown: true } | { ok: false; code: string }>;
+  /**
+   * Durable append-only audit journal (Electron main). `auditRead` returns the verified
+   * events plus a chain verdict; `auditAppend` validates and fsyncs one hashed event.
+   * Absent in the browser preview, where localStorage remains the only audit store.
+   */
+  auditRead?: () => Promise<AuditReadResult>;
+  auditAppend?: (event: unknown) => Promise<AuditAppendResult>;
   /** Open a whitelisted desktop app (WeChat / QQ) via the OS protocol handler. */
   openApp?: (app: 'wechat' | 'qq') => Promise<boolean>;
   /** Tell the shell the interface language so the tray menu/tooltip follow it. */
