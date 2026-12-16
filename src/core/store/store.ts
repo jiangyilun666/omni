@@ -46,6 +46,7 @@ import { safeAuditVerdict, sanitizeHydratedState, type RecoveryMode } from './hy
 import { agentMachine, defaultAgentCtx } from '../machines/agent';
 import { approvalMachine, defaultApprovalCtx } from '../machines/approval';
 import { flowMachine } from '../machines/flow';
+import { parseCron } from '../engine/cron';
 import { activeTaskStatuses, defaultTaskCtx, taskMachine, type TaskCtx } from '../machines/task';
 import {
   defaultWindowCtx,
@@ -3695,6 +3696,141 @@ export class OmniStore {
       retryPolicy: { ...source.retryPolicy },
       ...(source.descriptionKey ? { descriptionKey: source.descriptionKey } : {}),
     });
+  }
+
+  /**
+   * Edit an existing flow and store it as a disabled draft for review.
+   *
+   * Returns false without changing anything for an unknown flow or invalid input
+   * (empty name, malformed trigger, no actions, malformed actions). Name, trigger,
+   * actions and — when provided — the permission snapshot are replaced; actions and
+   * their params are cloned. Everything else the user cannot edit here is preserved
+   * (run history, lastRun, permissionInherit, retryPolicy, descriptionKey), except
+   * the scheduling/failure state: an edited flow must never fire before its new
+   * trigger and actions are reviewed, so status, nextRun, retry timers, failure
+   * streak and auto-pause state are reset.
+   */
+  updateFlow(
+    flowId: string,
+    patch: { name: string; trigger: Flow['trigger']; actions: FlowStep[]; permissionSnapshot?: string[] },
+  ): boolean {
+    const existing = this.state.flows.find((entry) => entry.id === flowId);
+    if (!existing) return false;
+    if (!patch || typeof patch !== 'object') return false;
+
+    const name = typeof patch.name === 'string' ? patch.name.trim() : '';
+    if (!name) return false;
+    const trigger = this.validFlowTrigger(patch.trigger);
+    if (!trigger) return false;
+    if (!Array.isArray(patch.actions) || patch.actions.length === 0) return false;
+
+    const actions: FlowStep[] = [];
+    for (const step of patch.actions) {
+      const cloned = this.cloneFlowStep(step);
+      if (!cloned) return false;
+      actions.push(cloned);
+    }
+
+    let permissionSnapshot: string[] | undefined;
+    if (patch.permissionSnapshot !== undefined) {
+      if (!Array.isArray(patch.permissionSnapshot) || patch.permissionSnapshot.some((entry) => typeof entry !== 'string')) {
+        return false;
+      }
+      permissionSnapshot = [...patch.permissionSnapshot];
+    }
+
+    this.state.flows = this.state.flows.map((entry) =>
+      entry.id === flowId
+        ? {
+            ...entry,
+            name,
+            trigger,
+            actions,
+            ...(permissionSnapshot !== undefined ? { permissionSnapshot } : {}),
+            // Safety/review rule: the edited flow is a disabled draft until the user
+            // reviews the new trigger and actions and enables it explicitly.
+            status: 'disabled',
+            enabled: false,
+            nextRun: undefined,
+            retryAt: undefined,
+            retryAttempt: undefined,
+            failureStreak: 0,
+            autoPauseReason: undefined,
+          }
+        : entry,
+    );
+    this.record({
+      actor: 'you',
+      agent: 'user',
+      action: 'flow.update',
+      resource: flowId,
+      params: { name, actions: actions.length },
+      result: 'success',
+    });
+    this.touch();
+    return true;
+  }
+
+  /** Structural validation of an edited trigger; returns a trimmed copy or null. */
+  private validFlowTrigger(trigger: unknown): Flow['trigger'] | null {
+    if (!trigger || typeof trigger !== 'object') return null;
+    const candidate = trigger as { kind?: unknown; cron?: unknown; expression?: unknown; connector?: unknown };
+    if (candidate.kind === 'schedule') {
+      if (typeof candidate.cron !== 'string') return null;
+      const cron = candidate.cron.trim();
+      if (!cron || parseCron(cron) === null) return null;
+      return { kind: 'schedule', cron };
+    }
+    if (candidate.kind === 'condition') {
+      if (typeof candidate.expression !== 'string') return null;
+      const expression = candidate.expression.trim();
+      if (!expression) return null;
+      if (typeof candidate.connector !== 'string') return null;
+      const connectors: readonly string[] = ['github', 'gitea', 'gmail', 'notion', 'qq', 'filesystem', 'local'];
+      if (!connectors.includes(candidate.connector)) return null;
+      return { kind: 'condition', expression, connector: candidate.connector as ConnectorService };
+    }
+    return null;
+  }
+
+  /**
+   * Clone one edited action with fresh params (deep-cloned through JSON so no
+   * reference is shared with the caller) and reject malformed shapes using the
+   * same structural rules the runtime applies before dispatch.
+   */
+  private cloneFlowStep(step: unknown): FlowStep | null {
+    if (!step || typeof step !== 'object' || Array.isArray(step)) return null;
+    const source = step as Partial<FlowStep>;
+    if (typeof source.id !== 'string' || !source.id.trim()) return null;
+    if (source.kind !== 'dispatchAgent' && source.kind !== 'notify' && source.kind !== 'connectorAction') return null;
+    if (source.agentId !== undefined && typeof source.agentId !== 'string') return null;
+    if (source.intentId !== undefined && typeof source.intentId !== 'string') return null;
+    if (source.connector !== undefined && typeof source.connector !== 'string') return null;
+    if (source.action !== undefined && typeof source.action !== 'string') return null;
+    if (!source.params || typeof source.params !== 'object' || Array.isArray(source.params)) return null;
+
+    let params: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(JSON.stringify(source.params));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      params = parsed as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+
+    const cloned: FlowStep = {
+      id: source.id,
+      kind: source.kind,
+      ...(source.agentId !== undefined ? { agentId: source.agentId } : {}),
+      ...(source.intentId !== undefined ? { intentId: source.intentId } : {}),
+      ...(source.connector !== undefined ? { connector: source.connector as ConnectorService } : {}),
+      ...(source.action !== undefined ? { action: source.action } : {}),
+      params,
+    };
+    // Same structural validation the runtime applies (unknown connector actions,
+    // missing target fields, blank notification titles are rejected here too).
+    if (!validateFlowStep(cloned).ok) return null;
+    return cloned;
   }
 
   /** "Repeated work → propose automation": repeated succeeded workflows not yet automated. */

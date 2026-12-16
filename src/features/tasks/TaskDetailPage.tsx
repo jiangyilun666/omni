@@ -33,6 +33,7 @@ import { HandoffChain } from './HandoffChain';
 import { TaskActions } from './TaskActions';
 import { TaskReplayModal } from './TaskReplay';
 import { downloadJson, isArchived, stepDuration, taskStatusTone, useInitialLoading } from './shared';
+import { buildTaskExport } from '../../core/tasks/task-export';
 import './tasks.css';
 import './strings';
 
@@ -162,12 +163,10 @@ export default function TaskDetailPage() {
     (task.status === 'awaitingApproval' || task.status === 'inApproval' || task.status === 'paused');
 
   const exportTask = () => {
-    downloadJson(`omni-task-${shortId(task.id)}.json`, {
-      schema: 'omni.task.v1',
-      exportedAt: new Date().toISOString(),
-      task,
-      audit: taskAudit,
-    });
+    downloadJson(
+      `omni-task-${shortId(task.id)}.json`,
+      buildTaskExport({ task, approvals, audit: taskAudit }),
+    );
     toast.push({ message: t('task.detail.exported'), tone: 'success' });
   };
 

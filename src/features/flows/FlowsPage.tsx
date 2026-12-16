@@ -37,6 +37,7 @@ export default function FlowsPage() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [resumeId, setResumeId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
@@ -56,6 +57,17 @@ export default function FlowsPage() {
   const selected = selectedId ? flows.find((flow) => flow.id === selectedId) ?? null : null;
   const resumeFlow = resumeId ? flows.find((flow) => flow.id === resumeId) ?? null : null;
   const deleteFlow = deleteId ? flows.find((flow) => flow.id === deleteId) ?? null : null;
+  const editingFlow = editingId ? flows.find((flow) => flow.id === editingId) ?? null : null;
+
+  const openWizard = (flowId: string | null) => {
+    setEditingId(flowId);
+    setWizardOpen(true);
+  };
+
+  const closeWizard = () => {
+    setWizardOpen(false);
+    setEditingId(null);
+  };
 
   const act = (flow: Flow, action: FlowAction) => {
     switch (action) {
@@ -85,6 +97,9 @@ export default function FlowsPage() {
       case 'disable':
         store.setFlowStatus(flow.id, 'disable');
         toast.push({ message: t('flows.disabledToast'), tone: 'neutral' });
+        break;
+      case 'edit':
+        openWizard(flow.id);
         break;
       case 'duplicate': {
         const id = store.duplicateFlow(flow.id);
@@ -147,7 +162,7 @@ export default function FlowsPage() {
       description={t('flows.subtitle')}
       level={1}
       actions={
-        <Button variant="primary" icon="i-plus" onClick={() => setWizardOpen(true)}>
+        <Button variant="primary" icon="i-plus" onClick={() => openWizard(null)}>
           {t('flows.newFlow')}
         </Button>
       }
@@ -208,7 +223,7 @@ export default function FlowsPage() {
           title={t('flows.emptyTitle')}
           description={t('flows.emptyDesc')}
           action={
-            <Button variant="primary" icon="i-plus" onClick={() => setWizardOpen(true)}>
+            <Button variant="primary" icon="i-plus" onClick={() => openWizard(null)}>
               {t('flows.newFlow')}
             </Button>
           }
@@ -255,7 +270,8 @@ export default function FlowsPage() {
         open={wizardOpen}
         agents={agents}
         snapshot={snapshot}
-        onClose={() => setWizardOpen(false)}
+        editing={editingFlow}
+        onClose={closeWizard}
         onCreated={(flowId) => setSelectedId(flowId)}
       />
 

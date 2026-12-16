@@ -18,6 +18,7 @@ import {
   cronSummary,
   intentLabel,
   newFlowStep,
+  presetForCron,
   upcomingRuns,
 } from './flow-utils';
 
@@ -38,6 +39,8 @@ export interface FlowWizardProps {
   open: boolean;
   agents: Agent[];
   snapshot: string[];
+  /** When set, the wizard edits this flow instead of creating a new one. */
+  editing?: Flow | null;
   onClose: () => void;
   onCreated: (flowId: string) => void;
 }
@@ -54,7 +57,35 @@ function initialActions(agents: Agent[]): FlowStep[] {
   ];
 }
 
-export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowWizardProps) {
+function cloneParams(params: Record<string, unknown>): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(JSON.stringify(params ?? {}));
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Fresh copies of a flow's actions so cancelling the wizard never touches the store's flow. */
+function editingActions(flow: Flow): FlowStep[] {
+  return flow.actions.map((action) => ({ ...action, params: cloneParams(action.params) }));
+}
+
+/** Raw JSON drafts for connector actions so existing params show up in the JSON field. */
+function paramsDraftsFor(actions: FlowStep[]): Record<string, string> {
+  const drafts: Record<string, string> = {};
+  for (const action of actions) {
+    if (action.kind !== 'connectorAction') continue;
+    try {
+      drafts[action.id] = JSON.stringify(action.params ?? {});
+    } catch {
+      drafts[action.id] = '{}';
+    }
+  }
+  return drafts;
+}
+
+export function FlowWizard({ open, agents, snapshot, editing = null, onClose, onCreated }: FlowWizardProps) {
   const t = useT();
   const { formatDate } = useI18n();
   const store = useStore();
@@ -73,21 +104,51 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
   const [paramsText, setParamsText] = useState<Record<string, string>>({});
   const [dryRun, setDryRun] = useState<DryRunPhase>('idle');
 
+  const editingId = editing?.id ?? null;
+
   useEffect(() => {
     if (!open) return;
     setStep(1);
-    setName('');
-    setTriggerKind('schedule');
-    setPresetId(CRON_PRESETS[2]?.id ?? 'weekdays9');
-    setCronMode('preset');
-    setCustomCron('0 9 * * 1-5');
-    setCondition('pending_approvals >= 1');
-    setConnector('gmail');
-    setActions(initialActions(agents));
     setDryRun('idle');
-    // Reset only when the modal opens; employee changes while open are fine.
+    if (editing) {
+      // Edit mode: every field starts from the stored flow.
+      setName(editing.name);
+      if (editing.trigger.kind === 'schedule') {
+        const cron = editing.trigger.cron;
+        const presetMatch = presetForCron(cron);
+        setTriggerKind('schedule');
+        setPresetId(presetMatch?.id ?? CRON_PRESETS[2]?.id ?? 'weekdays9');
+        setCronMode(presetMatch ? 'preset' : 'custom');
+        setCustomCron(cron);
+        setCondition('pending_approvals >= 1');
+        setConnector('gmail');
+      } else {
+        setTriggerKind('condition');
+        setPresetId(CRON_PRESETS[2]?.id ?? 'weekdays9');
+        setCronMode('preset');
+        setCustomCron('0 9 * * 1-5');
+        setCondition(editing.trigger.expression);
+        setConnector(editing.trigger.connector);
+      }
+      const cloned = editingActions(editing);
+      setActions(cloned);
+      setParamsText(paramsDraftsFor(cloned));
+    } else {
+      // Create mode: start from the same blank draft as before.
+      setName('');
+      setTriggerKind('schedule');
+      setPresetId(CRON_PRESETS[2]?.id ?? 'weekdays9');
+      setCronMode('preset');
+      setCustomCron('0 9 * * 1-5');
+      setCondition('pending_approvals >= 1');
+      setConnector('gmail');
+      setActions(initialActions(agents));
+      setParamsText({});
+    }
+    // Reset when the modal opens or switches between create/edit (or between flows);
+    // employee changes while open are fine.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, editingId]);
 
   const preset = CRON_PRESETS.find((entry) => entry.id === presetId) ?? CRON_PRESETS[2];
   const effectiveCron = cronMode === 'preset' ? preset?.expression ?? '' : customCron;
@@ -154,6 +215,24 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
       triggerKind === 'schedule'
         ? { kind: 'schedule', cron: effectiveCron.trim() }
         : { kind: 'condition', expression: condition.trim(), connector };
+    if (editing) {
+      // Editing never enables: the store keeps the flow as a disabled draft so the
+      // new trigger and actions can be reviewed before anything fires.
+      const updated = store.updateFlow(editing.id, {
+        name: name.trim(),
+        trigger,
+        actions,
+        permissionSnapshot: snapshot,
+      });
+      if (!updated) {
+        toast.push({ message: t('flows.updateFailed'), tone: 'danger' });
+        return;
+      }
+      toast.push({ message: t('flows.updated'), tone: 'success' });
+      onCreated(editing.id);
+      onClose();
+      return;
+    }
     const id = store.createFlow({
       name: name.trim(),
       trigger,
@@ -649,7 +728,7 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
         </ul>
       </div>
 
-      <Alert tone="info" title={t("flows.reviewEnableNote")} />
+      <Alert tone="info" title={editing ? t('flows.editReviewNote') : t('flows.reviewEnableNote')} />
     </div>
   );
 
@@ -657,7 +736,7 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
     <Modal
       open={open}
       onClose={onClose}
-      title={t('flows.wizardTitle')}
+      title={editing ? t('flows.editTitle') : t('flows.wizardTitle')}
       description={t('flows.wizardStep', { n: step, total: TOTAL_STEPS })}
       size="lg"
       footer={
@@ -683,7 +762,7 @@ export function FlowWizard({ open, agents, snapshot, onClose, onCreated }: FlowW
               disabled={!name.trim() || !actionsValid || dryRun !== 'done' || dryRunProblems.length > 0}
               onClick={finish}
             >
-              {t('flows.createEnable')}
+              {editing ? t('flows.saveChanges') : t('flows.createEnable')}
             </Button>
           )}
         </>

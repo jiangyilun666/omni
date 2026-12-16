@@ -291,6 +291,47 @@ This changelog has exactly four sections:
 - **Suite after the fourth pass:** **947 passing assertions / 10 credential-gated
   skips / 67 test files** (64 files green, 3 skipped) — Omni itself unchanged in
   this sub-pass.
+- **Flow editing UI (2026-12-16, fifth pass).** `store.updateFlow(flowId, patch)`
+  validates (unknown flow, blank name, malformed schedule/condition/connector,
+  empty/malformed actions, bad snapshot → `false` with no audit), deep-clones
+  actions/params (fresh ids for new actions), refreshes the permission snapshot when
+  provided, keeps runs/lastRun/permissionInherit/retryPolicy/descriptionKey, and
+  **always saves a disabled draft for review** (clears nextRun/retryAt/retryAttempt/
+  failureStreak/autoPauseReason) with audit `flow.update` (`{ name, actions: n }`).
+  FlowWizard gained `editing?: Flow | null`: fields (including connector params JSON)
+  are prefilled, edit mode shows its own title/save button/review note, state resets
+  on `[open, editingId]`, and the create path is unchanged. FlowRow ⋯ menu and
+  FlowDetail offer **Edit**; FlowsPage keeps `editingId` and selects the saved flow;
+  new en/zh keys (`flows.edit`, `flows.editTitle`, `flows.saveChanges`,
+  `flows.updated`, `flows.updateFailed`, `flows.editReviewNote`). 6 checks in
+  `tests/flow-edit.test.ts`. Limits: no in-place editing of an enabled flow; no
+  automated DOM click-through of the wizard.
+- **Task export includes task-scoped approvals (2026-12-16, fifth pass).**
+  `src/core/tasks/task-export.ts` (`buildTaskExport`) emits
+  `{ schema:'omni.task.v1', exportedAt, task, approvals: only this task's, audit }`;
+  TaskDetailPage now uses it. 2 checks in `tests/task-export.test.ts`. This is the
+  input contract for `omni-receipt from-omni-task`; Omni itself still does not sign at
+  action/approval time.
+- **`omni-receipt` 0.3.0 — cross-implementation evidence, signed checkpoints and an
+  Omni bridge.** Added an **independent Node/OpenSSL verifier** (own canonical JSON,
+  SHA-256 and ECDSA path via `node:crypto`) that also passes all **80** conformance
+  vectors (tests compare both implementations case-by-case; CLI
+  `conformance --implementation reference|openssl`); **signed chain checkpoints**
+  (`createChainCheckpoint`/`verifyChainCheckpoint`/`verifyChainAgainstCheckpoint`,
+  checkpointVersion 1, ES256 over a domain-separated digest, pinned signer key
+  required, detects truncation/fork/behind/mismatch, optional `maxAgeMs`, schema +
+  10 tests; a trusted checkpoint needs a trusted channel — no transparency log);
+  **Omni task-export bridge** (`src/omni-task.ts` + CLI `from-omni-task`): maps
+  settled steps (done/failed/skipped) to chained format-v1 receipts and co-signs
+  approval attestations from approved records (derived expiry
+  `max(approvedAt+1h, startedAt+1h)`, signed caveat note; Omni did not sign at action
+  time and the bridge does not verify Omni's audit chain); tolerant of missing
+  approvals/audit; 11 tests incl. CLI e2e and no-private-key-leak checks; 4 JSON
+  Schemas. **102 tests** pass, strict tsc clean; format v1 unchanged; pre-release
+  `v0.3.0-preview.1`. Honest: same-author cross-crypto-stack evidence, not a
+  third-party implementation/audit; still not a standard.
+- **Suite after the fifth pass:** **955 passing assertions / 10 credential-gated
+  skips / 69 test files** (66 files green, 3 skipped).
 
 ## Simulated
 
@@ -656,16 +697,19 @@ Stated plainly, because a trust-first product's credibility depends on it.
   covering key flows; the real-binary checklist is manual and the screenshots in
   `docs/shots/` were regenerated after the capsule removal. The new History
   search/batch-export controls, the flow-wizard connector params field, the automation
-  suggestion card and the task-detail re-attach panel are covered by tsc +
-  i18n/string/node tests, not by an automated DOM click-through.
+  suggestion card, the task-detail re-attach panel and the flow edit wizard are
+  covered by tsc + i18n/string/node tests, not by an automated DOM click-through.
 - **Flows:** conditions only read live workspace metrics (`pending_approvals`,
   `active_tasks`, `queued_tasks`, `failed_tasks`, `unread_notifications`,
   `enabled_flows`); connector metrics such as unread mail are absent rather than
   fabricated. Retry/backoff runs on the one-second tick with `attempts` counted per
-  failure episode (min interval 1 min, max 24 h); enabling/resuming resets the episode;
-  there is no flow-editing UI yet. A `connectorAction` counts as dispatched once
-  admitted to the ordinary approval/confirm pipeline; the resulting task can still be
-  rejected or blocked.
+  failure episode (min interval 1 min, max 24 h); enabling/resuming resets the episode.
+  Flows can be duplicated and edited; **every edit saves a disabled draft for review**
+  (validation + audit `flow.update`, fresh step ids for new actions, refreshed
+  permission snapshot, history kept, failure/retry state reset) — there is no in-place
+  editing of an enabled flow. A `connectorAction` counts as dispatched once admitted
+  to the ordinary approval/confirm pipeline; the resulting task can still be rejected
+  or blocked.
 - **Automation suggestions** are proposals only: conservative 8-intent allowlist,
   30-day window, threshold 3, succeeded human-started tasks only, any covering flow
   (even a disabled draft) suppresses the intent, and “Create draft flow” creates a

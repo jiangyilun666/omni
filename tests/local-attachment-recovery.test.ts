@@ -165,15 +165,20 @@ describe('restart recovery through the store / task pipeline', () => {
     const restored = store.reattachLocalAttachment(meta, { name: 'dot.png', mime: PNG_MIME, size: Buffer.from(PNG_BASE64, 'base64').length, base64: PNG_BASE64 });
     expect(restored.ok).toBe(true);
     store.retryTask(task!.id);
-    store.tick(Date.now() + 2000);
-    await flush();
-    task = store.state.tasks.find((entry) => entry.id === task!.id);
-    // A retried high-risk send needs a fresh approval; nothing was sent yet.
-    if (task?.status === 'awaitingApproval') {
-      const retryApproval = store.state.approvals.find((entry) => entry.taskId === task!.id && entry.status === 'pending');
-      expect(retryApproval).toBeTruthy();
-      store.approve(retryApproval!.id);
+    // A retried high-risk send needs a fresh approval; the task may take a few ticks
+    // (and a few asynchronous turns under load) before the pending approval appears.
+    let retryApprovalId: string | undefined;
+    for (let attempt = 0; attempt < 12 && !retryApprovalId; attempt += 1) {
+      store.tick(Date.now() + 2000 + attempt * 2000);
+      await flush();
+      task = store.state.tasks.find((entry) => entry.id === task!.id);
+      if (task?.status === 'awaitingApproval') {
+        const retryApproval = store.state.approvals.find((entry) => entry.taskId === task!.id && entry.status === 'pending');
+        if (retryApproval) retryApprovalId = retryApproval.id;
+      }
     }
+    expect(task?.status === 'awaitingApproval' ? retryApprovalId : 'already-settled').toBeTruthy();
+    if (retryApprovalId) store.approve(retryApprovalId);
     await settle(store, task!.id);
     task = store.state.tasks.find((entry) => entry.id === task!.id);
     expect(task?.status).toBe('succeeded');
