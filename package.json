@@ -30,11 +30,12 @@
     "check:docs": "node tools/normalize-docs.mjs --check",
     "test:e2e:model": "vitest run tests/e2e-model.test.ts --reporter=basic",
     "test:e2e:github": "vitest run tests/e2e-github.test.ts --reporter=basic",
-    "test:e2e": "vitest run tests/e2e-model.test.ts tests/e2e-github.test.ts --reporter=basic",
+    "test:e2e": "vitest run tests/e2e-model.test.ts tests/e2e-github.test.ts tests/e2e-onebot.test.ts --reporter=basic",
     "test:e2e:mock": "vitest run tests/e2e-mock.test.ts --reporter=basic",
     "motion:capture": "node tools/motion-capture.cjs --scenario all",
     "a11y": "node tools/a11y.cjs",
-    "a11y:gate": "node tools/a11y.cjs --block"
+    "a11y:gate": "node tools/a11y.cjs --block",
+    "test:e2e:onebot": "vitest run tests/e2e-onebot.test.ts --reporter=basic"
   },
   "dependencies": {
     "react": "^19.0.0",

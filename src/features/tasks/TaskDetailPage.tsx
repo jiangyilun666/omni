@@ -4,7 +4,7 @@
  * Header → actions → steps → handoff → audit. Every control's availability is
  * derived from the task machine; the page itself makes no lifecycle decisions.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { agentRoleLabel } from '../../core/i18n/seed';
 import { seedLabel } from '../../core/i18n/seed';
 import {
@@ -24,6 +24,8 @@ import {
 } from '../../design/ui';
 import { useI18n, hasKey, useT } from '../../core/i18n';
 import { useAppState, useStore } from '../../app/store-context';
+import { fileToBase64 } from '../../app/file-read';
+import type { LocalAttachmentMeta } from '../../core/types';
 import { formatDuration, shortId } from '../../lib/format';
 import { StepTimeline } from './StepTimeline';
 import { AuditTrace } from './AuditTrace';
@@ -58,6 +60,8 @@ export default function TaskDetailPage() {
   const store = useStore();
   const toast = useToast();
   const [replayOpen, setReplayOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const pendingReattach = useRef<LocalAttachmentMeta | null>(null);
   const reasonLabel = useReasonLabel();
   const loading = useInitialLoading();
 
@@ -114,6 +118,40 @@ export default function TaskDetailPage() {
   const cumulative = task.steps.reduce((total, step) => total + (stepDuration(step) ?? 0), 0);
   const reversibleDone = task.steps.filter((step) => step.status === 'done' && step.reversibility === 'reversible').length;
   const compensableDone = task.steps.filter((step) => step.status === 'done' && step.reversibility !== 'reversible').length;
+  const missingAttachments = store.missingLocalAttachmentsForTask(task.id);
+  const pickAttachment = (meta: LocalAttachmentMeta): void => {
+    pendingReattach.current = meta;
+    if (!fileInputRef.current) return;
+    fileInputRef.current.value = '';
+    fileInputRef.current.click();
+  };
+  const onReattachFile = async (event: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const meta = pendingReattach.current;
+    const file = event.target.files?.[0];
+    pendingReattach.current = null;
+    if (!meta || !file) return;
+    try {
+      const base64 = await fileToBase64(file);
+      const result = store.reattachLocalAttachment(meta, {
+        name: file.name,
+        mime: file.type || 'application/octet-stream',
+        size: file.size,
+        base64,
+      });
+      if (!result.ok) {
+        toast.push({ message: reasonLabel(result.errorCode) ?? t('error.ATT_HASH_MISMATCH'), tone: 'danger' });
+        return;
+      }
+      if (task.status === 'failed') {
+        store.retryTask(task.id);
+        toast.push({ message: t('task.localAttachment.restoredRetry'), tone: 'success' });
+      } else {
+        toast.push({ message: t('task.localAttachment.restored'), tone: 'success' });
+      }
+    } catch {
+      toast.push({ message: reasonLabel('ATT_FILE_INVALID') ?? t('common.error'), tone: 'danger' });
+    }
+  };
   const openApproval = approvals.find(
     (approval) =>
       approval.taskId === task.id &&
@@ -216,6 +254,41 @@ export default function TaskDetailPage() {
           ]}
         />
       </Card>
+
+      {missingAttachments.length > 0 ? (
+        <div className="mt-3">
+          <Alert tone="warn" icon="i-paperclip" title={t('task.localAttachment.missingTitle')}>
+            <div className="stack" style={{ gap: 8 }}>
+              <span className="fs-sm">{t('task.localAttachment.missingDesc')}</span>
+              <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {missingAttachments.map((meta) => (
+                  <li key={meta.id} className="row row-gap-2 wrap" style={{ alignItems: 'center', gap: 8 }}>
+                    <span className="fw-500 fs-sm">{meta.name}</span>
+                    <span className="fs-xs subtle tabular">{`${Math.max(1, Math.ceil(meta.size / 1024))} KB`}</span>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon="i-paperclip"
+                      aria-label={`${t('task.localAttachment.reattach')} — ${meta.name}`}
+                      onClick={() => pickAttachment(meta)}
+                    >
+                      {t('task.localAttachment.reattach')}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </Alert>
+          <input
+            ref={fileInputRef}
+            type="file"
+            hidden
+            onChange={(event) => {
+              void onReattachFile(event);
+            }}
+          />
+        </div>
+      ) : null}
 
       <Card padded className="mt-3">
         <TaskActions task={task} />

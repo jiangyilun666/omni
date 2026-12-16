@@ -78,6 +78,8 @@ export interface LocalAttachmentMeta {
   mime: string;
   size: number;
   kind: 'image' | 'file';
+  /** SHA-256 of the bytes, so a re-attached file after a restart must be the same file. */
+  sha256?: string;
 }
 
 /**
@@ -398,10 +400,12 @@ export interface FlowRun {
   taskId?: string;
   /** Every task dispatched during this run. */
   taskIds?: string[];
-  /** schedule | condition | manual */
-  reason?: 'schedule' | 'condition' | 'manual';
+  /** schedule | condition | manual | retry */
+  reason?: 'schedule' | 'condition' | 'manual' | 'retry';
   actions?: FlowRunAction[];
   errorCode?: string;
+  /** Set when this failed run scheduled another automatic attempt. */
+  retryAt?: number;
 }
 
 export interface Flow {
@@ -417,6 +421,10 @@ export interface Flow {
   enabled: boolean;
   lastRun?: number;
   nextRun?: number;
+  /** When the next automatic retry is due (failed run with attempts left). */
+  retryAt?: number;
+  /** Retries already scheduled for the current failure episode (0-based count). */
+  retryAttempt?: number;
   failureStreak: number;
   autoPauseReason?: 'failureStreak' | 'permissionRevoked' | 'estop';
   retryPolicy: { attempts: number; intervalMinutes: number };

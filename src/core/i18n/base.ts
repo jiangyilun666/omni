@@ -532,6 +532,7 @@ export const en = {
   'error.ATT_TYPE_BLOCKED': 'File type not allowed',
   'error.ATT_NAME_INVALID': 'Invalid file name',
   'error.ATT_FILE_INVALID': 'The attachment could not be read',
+  'error.ATT_HASH_MISMATCH': 'The selected file does not match the pending attachment',
   'error.ATT_ZIP_BOMB': 'Archive expands too much — possible decompression bomb',
 
   /* ---- e-stop (§7.14) ---- */
@@ -1131,6 +1132,7 @@ export const zh: Record<MessageKey, string> = {
   'error.ATT_TYPE_BLOCKED': '文件类型不被允许',
   'error.ATT_NAME_INVALID': '文件名不合法',
   'error.ATT_FILE_INVALID': '无法读取附件',
+  'error.ATT_HASH_MISMATCH': '所选文件与待发送的附件不一致',
   'error.ATT_ZIP_BOMB': '压缩包解压比例异常，可能是压缩炸弹',
 
   'estop.title': '全部停止',

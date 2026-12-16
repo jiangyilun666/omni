@@ -73,6 +73,7 @@ import type { SecretStore } from '../model/secrets';
 import type { HttpTransport } from '../net/transport';
 import { planTick } from '../engine/scheduler';
 import { applyRunResult, computeNextRun, flowMetrics, permissionSnapshotDrift, shouldFire, validateFlowStep, type FireReason } from '../engine/flows';
+import { SUGGESTION_DEFAULT_CRON, suggestAutomations, type FlowSuggestion } from '../engine/flow-suggestions';
 import { fingerprint } from '../lib/hash';
 import { translate } from '../i18n';
 import { routeMessage, normaliseText, HELP_ENTRIES, type ChatIntent, type CommandId, type RouteRef } from '../chat/router';
@@ -1842,6 +1843,55 @@ export class OmniStore {
     this.localAttachments.drop(id);
   }
 
+  /** True when bytes for this local attachment reference are in memory. */
+  localAttachmentAvailable(id: string): boolean {
+    return Boolean(this.localAttachments.get(id));
+  }
+
+  /**
+   * Local attachment references on a task's steps whose bytes are not in memory.
+   * After an app restart these are exactly the files the user must re-attach.
+   */
+  missingLocalAttachmentsForTask(taskId: string): LocalAttachmentMeta[] {
+    const task = this.task(taskId);
+    if (!task) return [];
+    // Only tasks that can still continue need the user's help; a succeeded task is done.
+    const needsAction = ['queued', 'planning', 'awaitingConfirm', 'awaitingApproval', 'inApproval', 'executing', 'paused', 'failed', 'timedOut'];
+    if (!needsAction.includes(task.status)) return [];
+    const missing = new Map<string, LocalAttachmentMeta>();
+    for (const step of task.steps) {
+      if (step.status === 'done' || step.status === 'skipped') continue;
+      const meta = step.input?.localAttachment as LocalAttachmentMeta | undefined;
+      if (meta && typeof meta === 'object' && typeof meta.id === 'string' && !missing.has(meta.id) && !this.localAttachments.get(meta.id)) {
+        missing.set(meta.id, meta);
+      }
+    }
+    return [...missing.values()];
+  }
+
+  /**
+   * Re-attach the same file for a pending attachment reference after a restart.
+   * The registry verifies name/MIME/kind/size and the recorded SHA-256, so a different
+   * file is rejected with ATT_HASH_MISMATCH. Audit records metadata only.
+   */
+  reattachLocalAttachment(
+    meta: LocalAttachmentMeta,
+    input: { name: string; mime: string; size: number; base64: string },
+  ): { ok: true; attachment: LocalAttachmentMeta } | { ok: false; errorCode: LocalAttachmentErrorCode } {
+    const result = this.localAttachments.restore(meta, input);
+    this.record({
+      actor: 'you',
+      agent: 'user',
+      action: 'attachment.restore',
+      resource: String(meta.id),
+      params: { name: String(meta.name ?? '').slice(0, 120), size: Number(meta.size) || 0, ok: result.ok },
+      result: result.ok ? 'success' : 'failure',
+      ...(result.ok ? {} : { errorCode: result.errorCode }),
+    });
+    this.touch();
+    return result.ok ? { ok: true, attachment: result.meta } : result;
+  }
+
   sendPrompt(
     text: string,
     agentId?: string,
@@ -3358,14 +3408,18 @@ export class OmniStore {
     if (!flow) return;
     const result = flowMachine.send(flow.status, event, {});
     if (!result.ok) return;
+    const now = Date.now();
     this.state.flows = this.state.flows.map((entry) =>
       entry.id === flowId
         ? {
             ...entry,
             status: result.to as Flow['status'],
             enabled: result.to === 'enabled',
-            nextRun: result.to === 'enabled' ? computeNextRun(entry, Date.now()) : entry.nextRun,
+            nextRun: result.to === 'enabled' ? computeNextRun(entry, now) : entry.nextRun,
             autoPauseReason: result.to === 'autoPaused' ? entry.autoPauseReason : undefined,
+            // Enabling/resuming starts a fresh retry episode (the old failure streak no
+            // longer applies and stale retry timers must not fire behind the user's back).
+            ...(result.to === 'enabled' ? { failureStreak: 0, retryAt: undefined, retryAttempt: undefined } : {}),
           }
         : entry,
     );
@@ -3557,6 +3611,18 @@ export class OmniStore {
     const outcome = applyRunResult(flow, result === 'success' ? 'success' : 'failed', this.state.eStop);
     if (this.state.eStop) result = 'paused';
 
+    // Retry/backoff: a failed run with attempts left schedules one automatic retry at
+    // now + intervalMinutes. Success, e-stop, auto-pause or exhaustion clears the timer.
+    const attemptsAllowed = Math.max(0, Math.floor(flow.retryPolicy?.attempts ?? 0));
+    const attemptsUsed = flow.retryAttempt ?? 0;
+    let retryAt: number | undefined;
+    let retryAttempt: number | undefined;
+    if (result !== 'success' && !this.state.eStop && outcome.status !== 'autoPaused' && attemptsUsed < attemptsAllowed) {
+      const minutes = Math.max(1, Math.min(24 * 60, Math.floor(flow.retryPolicy?.intervalMinutes ?? 5)));
+      retryAt = now + minutes * 60_000;
+      retryAttempt = attemptsUsed + 1;
+    }
+
     const run: FlowRun = {
       at: now,
       result,
@@ -3565,6 +3631,7 @@ export class OmniStore {
       ...(taskIds.length > 0 ? { taskIds } : {}),
       actions,
       ...(errorCode ? { errorCode } : {}),
+      ...(retryAt !== undefined ? { retryAt } : {}),
     };
     this.state.flows = this.state.flows.map((entry) =>
       entry.id === flow.id
@@ -3576,6 +3643,8 @@ export class OmniStore {
             autoPauseReason: outcome.autoPauseReason,
             lastRun: now,
             nextRun: advanceSchedule && reason === 'schedule' ? computeNextRun(entry, now) : entry.nextRun,
+            retryAt,
+            retryAttempt,
             runs: [run, ...entry.runs].slice(0, 12),
           }
         : entry,
@@ -3600,6 +3669,30 @@ export class OmniStore {
     if (!flow || flow.status !== 'enabled') return;
     this.executeFlow(flow, 'manual', Date.now(), 'you', false);
     this.touch();
+  }
+
+  /** "Repeated work → propose automation": repeated succeeded workflows not yet automated. */
+  flowSuggestions(): FlowSuggestion[] {
+    return suggestAutomations({ tasks: this.state.tasks, flows: this.state.flows, now: Date.now() });
+  }
+
+  /**
+   * Create a disabled draft flow from a suggestion (the user reviews and enables it).
+   * Returns null for an unknown intent/agent or when the same intent already has a flow.
+   */
+  createFlowFromSuggestion(suggestion: { intentId: string; agentId: string }): string | null {
+    const agent = this.agent(suggestion.agentId);
+    const intent = INTENT_BY_ID.get(suggestion.intentId);
+    if (!agent || agent.status === 'disabled' || agent.status === 'offline' || !intent) return null;
+    if (this.state.flows.some((flow) => flow.actions.some((action) => action.kind === 'dispatchAgent' && action.intentId === intent.id))) return null;
+    return this.createFlow({
+      name: `${this.t(intent.titleKey)} · ${agent.name}`,
+      trigger: { kind: 'schedule', cron: SUGGESTION_DEFAULT_CRON },
+      actions: [{ id: makeId('step'), kind: 'dispatchAgent', agentId: agent.id, intentId: intent.id, params: {} }],
+      permissionInherit: 'user',
+      permissionSnapshot: this.availablePermissions(),
+      retryPolicy: { attempts: 2, intervalMinutes: 10 },
+    });
   }
 
   /* --------------------------------------------------------------- skills */
@@ -4227,7 +4320,7 @@ export class OmniStore {
       const reason = shouldFire(flow, now, this.flowMetricSnapshot());
       if (!reason) continue;
       if (reason === 'condition' && now - (flow.lastRun ?? 0) < 30 * 60 * 1000) continue;
-      this.executeFlow(flow, reason, now, 'system', true);
+      this.executeFlow(flow, reason, now, 'system', reason === 'schedule');
       dirty = true;
     }
 

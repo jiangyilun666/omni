@@ -42,7 +42,7 @@ switches you to the web build.
 ```
 pnpm install
 pnpm dev        # preview shell on http://127.0.0.1:4726
-pnpm test       # 933 passing assertions (+5 credential-gated checks skipped in CI)
+pnpm test       # 945 passing assertions (+10 credential-gated checks skipped in CI)
 pnpm build      # production bundle
 pnpm desktop    # Electron shell (requires `pnpm add -D electron`; see docs)
 ```
@@ -88,7 +88,7 @@ telemetry, ever.
 | GitHub | simulated steps | REST v3 + PAT / OAuth PKCE helpers | protocol tests against a loopback API double |
 | Gitea | simulated steps | REST v1 on your base URL + PAT | protocol tests against a loopback API double |
 | Notion | simulated steps | REST (`search`, `databases/:id/query`, pages/blocks) + integration token | protocol tests against a loopback API double |
-| QQ (OneBot 11) | simulated steps | HTTP gateway (friend/group lookup, text, image URL or local composer attachment, file upload via `upload_private_file`/`upload_group_file`) | connector tests against a loopback gateway double (34 local-media assertions across `tests/onebot.test.ts`, `tests/qq-image.test.ts`, `tests/qq-local.test.ts`) |
+| QQ (OneBot 11) | simulated steps | HTTP gateway (friend/group lookup, text, image URL or local composer attachment, file upload via `upload_private_file`/`upload_group_file`) | connector tests against a loopback gateway double (`tests/onebot.test.ts`, `tests/qq-image.test.ts`, `tests/qq-local.test.ts`, `tests/local-attachment-recovery.test.ts`); real-gateway harness `pnpm test:e2e:onebot` (skipped without `ONEBOT_BASE_URL`; see `docs/ONEBOT-VERIFICATION.md`) |
 | Vault | session device key | OS keychain via `safeStorage` | bridge tested with a fake; real keychain on a desktop host |
 
 ---

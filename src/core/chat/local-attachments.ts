@@ -6,13 +6,17 @@
  *  - bytes live only in this process' memory, keyed by an opaque id, and are removed
  *    once a step has attempted to send them;
  *  - the plan, approval snapshot, audit and localStorage store only metadata
- *    ({ id, name, mime, size, kind }) — never the base64 payload;
- *  - after an app restart an old reference is simply unavailable and the step fails
- *    with CONN_ATTACHMENT_UNAVAILABLE instead of guessing a different file;
+ *    ({ id, name, mime, size, kind, sha256 }) — never the base64 payload;
+ *  - after an app restart an old reference is simply unavailable; the user can
+ *    **re-attach the same file** (`restore`), which is accepted only when name, MIME,
+ *    size, kind and SHA-256 all match the pending metadata — never a silently
+ *    different file. Without that, the step fails honestly with
+ *    CONN_ATTACHMENT_UNAVAILABLE;
  *  - limits are enforced here as well as in the UI: images ≤ 5 MB (png/jpeg/webp),
  *    other files ≤ 8 MB, from the same attachment MIME allowlist the composer uses.
  */
 import { DEFAULT_ATTACHMENT_LIMITS } from '../policy/attachments';
+import { sha256Bytes, toHex } from '../lib/hash';
 import type { LocalAttachmentMeta } from '../types';
 
 export const MAX_LOCAL_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -22,9 +26,10 @@ export const MAX_LOCAL_FILE_NAME_LENGTH = 120;
 
 export interface LocalAttachmentPayload extends LocalAttachmentMeta {
   base64: string;
+  sha256: string;
 }
 
-export type LocalAttachmentErrorCode = 'ATT_TOO_LARGE' | 'ATT_TYPE_BLOCKED' | 'ATT_NAME_INVALID' | 'ATT_FILE_INVALID';
+export type LocalAttachmentErrorCode = 'ATT_TOO_LARGE' | 'ATT_TYPE_BLOCKED' | 'ATT_NAME_INVALID' | 'ATT_FILE_INVALID' | 'ATT_HASH_MISMATCH';
 
 export type RegisterLocalAttachmentResult =
   | { ok: true; meta: LocalAttachmentMeta }
@@ -37,11 +42,25 @@ function decodedBase64Bytes(raw: string): number {
   return (raw.length * 3) / 4 - padding;
 }
 
+/** Decode validated base64 to bytes without Node's Buffer (browser + Node 24 `atob`). */
+function base64ToBytes(raw: string): Uint8Array {
+  const binary = atob(raw);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+interface PreparedAttachment {
+  meta: LocalAttachmentMeta;
+  base64: string;
+  sha256: string;
+}
+
 export class LocalAttachmentRegistry {
   private readonly items = new Map<string, LocalAttachmentPayload>();
   private seq = 0;
 
-  register(input: { name: string; mime: string; size: number; base64: string }): RegisterLocalAttachmentResult {
+  private prepare(input: { name: string; mime: string; size: number; base64: string }): { ok: true; value: PreparedAttachment } | { ok: false; errorCode: LocalAttachmentErrorCode } {
     const mime = typeof input.mime === 'string' ? input.mime.trim().toLowerCase() : '';
     if (!mime || !DEFAULT_ATTACHMENT_LIMITS.allowedMime.includes(mime)) return { ok: false, errorCode: 'ATT_TYPE_BLOCKED' };
     const kind: LocalAttachmentMeta['kind'] = mime.startsWith('image/') ? 'image' : 'file';
@@ -61,7 +80,7 @@ export class LocalAttachmentRegistry {
       return { ok: false, errorCode: 'ATT_FILE_INVALID' };
     }
     const decoded = decodedBase64Bytes(raw);
-    if (!Number.isFinite(decoded) || decoded <= 0 || (raw.length !== 0 && decoded !== Math.round(decoded))) {
+    if (!Number.isFinite(decoded) || decoded <= 0 || decoded !== Math.round(decoded)) {
       return { ok: false, errorCode: 'ATT_FILE_INVALID' };
     }
     const size = Math.round(decoded);
@@ -70,12 +89,52 @@ export class LocalAttachmentRegistry {
     if (typeof input.size === 'number' && Number.isFinite(input.size) && Math.abs(input.size - size) > 2) {
       return { ok: false, errorCode: 'ATT_FILE_INVALID' };
     }
+    const bytes = base64ToBytes(raw);
+    const sha256 = toHex(sha256Bytes(bytes));
+    return {
+      ok: true,
+      value: {
+        meta: { id: '', name, mime, size, kind, sha256 },
+        base64: raw,
+        sha256,
+      },
+    };
+  }
 
+  register(input: { name: string; mime: string; size: number; base64: string }): RegisterLocalAttachmentResult {
+    const prepared = this.prepare(input);
+    if (!prepared.ok) return prepared;
     this.seq += 1;
     const id = `lf-${Date.now().toString(36)}-${this.seq}`;
-    const payload: LocalAttachmentPayload = { id, name, mime, size, kind, base64: raw };
-    this.items.set(id, payload);
-    return { ok: true, meta: { id, name, mime, size, kind } };
+    const meta: LocalAttachmentMeta = { ...prepared.value.meta, id };
+    this.items.set(id, { ...meta, base64: prepared.value.base64, sha256: prepared.value.sha256 });
+    return { ok: true, meta };
+  }
+
+  /**
+   * Restore bytes for a pending attachment after a restart. The selected file must
+   * match the persisted metadata (name, MIME, kind, size and SHA-256 when recorded).
+   */
+  restore(meta: LocalAttachmentMeta, input: { name: string; mime: string; size: number; base64: string }): RegisterLocalAttachmentResult {
+    if (!meta || typeof meta.id !== 'string' || meta.id.length === 0) return { ok: false, errorCode: 'ATT_FILE_INVALID' };
+    const prepared = this.prepare(input);
+    if (!prepared.ok) return prepared;
+    const next = prepared.value.meta;
+    const sameFile =
+      next.name === meta.name &&
+      next.mime === meta.mime &&
+      next.kind === meta.kind &&
+      next.size === meta.size &&
+      (typeof meta.sha256 !== 'string' || meta.sha256.length === 0 || meta.sha256 === prepared.value.sha256);
+    if (!sameFile) return { ok: false, errorCode: 'ATT_HASH_MISMATCH' };
+    const restored: LocalAttachmentPayload = {
+      ...meta,
+      // Always store the freshly computed digest (older persisted metadata may lack it).
+      sha256: prepared.value.sha256,
+      base64: prepared.value.base64,
+    };
+    this.items.set(meta.id, restored);
+    return { ok: true, meta: { ...meta, sha256: prepared.value.sha256 } };
   }
 
   get(id: string): LocalAttachmentPayload | undefined {

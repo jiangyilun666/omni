@@ -212,6 +212,12 @@ export function FlowDetail({ flow, agents, drift, onAction }: FlowDetailProps) {
 
       <section className="flow-section">
         <h3 className="flow-section__title">{t('flows.historyTitle')}</h3>
+        {flow.retryAt ? (
+          <p className="fs-sm warn-text row row-gap-2" style={{ alignItems: 'center' }}>
+            <Icon name="i-rotate" size={12} />
+            {t('flows.retryScheduled', { time: formatDate(flow.retryAt, { dateStyle: 'medium', timeStyle: 'short' }) })}
+          </p>
+        ) : null}
         {flow.runs.length === 0 ? (
           <p className="fs-sm muted">{t('flows.historyEmpty')}</p>
         ) : (
@@ -224,6 +230,8 @@ export function FlowDetail({ flow, agents, drift, onAction }: FlowDetailProps) {
                     <Icon name={meta.icon} size={11} />
                     {t(meta.key)}
                   </Badge>
+                  {run.reason ? <span className="fs-xs subtle">{t(`flows.runReason.${run.reason}`)}</span> : null}
+                  {run.errorCode ? <span className="fs-xs warn-text mono">{run.errorCode}</span> : null}
                   <span className="grow fs-sm">{formatDate(run.at, { dateStyle: 'medium', timeStyle: 'short' })}</span>
                   <span className="fs-xs subtle">{formatRelative(run.at)}</span>
                 </li>

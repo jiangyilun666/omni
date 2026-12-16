@@ -5,19 +5,22 @@ import type { Flow } from '../../core/types';
 import { useT } from '../../core/i18n';
 import { useAppState, useStore } from '../../app/store-context';
 import { Alert, Button, Card, EmptyState, Modal, SectionHeader, Skeleton, useToast } from '../../design/ui';
+import { Icon } from '../../design/Icon';
 import { permissionSnapshotDrift } from '../../core/engine/flows';
+import { suggestAutomations } from '../../core/engine/flow-suggestions';
 import { FlowRow, type FlowAction } from './FlowRow';
 import { FlowDetail } from './FlowDetail';
 import { FlowWizard } from './FlowWizard';
 import { ResumeFlowModal } from './ResumeFlowModal';
 import { usePageLoad } from './page-load';
-import { currentPermissions } from './flow-utils';
+import { currentPermissions, intentLabel } from './flow-utils';
 
 export default function FlowsPage() {
   const t = useT();
   const store = useStore();
   const toast = useToast();
   const flows = useAppState((state) => state.flows);
+  const tasks = useAppState((state) => state.tasks);
   const agents = useAppState((state) => state.agents);
   const credentials = useAppState((state) => state.credentials);
 
@@ -38,6 +41,7 @@ export default function FlowsPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const snapshot = useMemo(() => currentPermissions(credentials, agents), [credentials, agents]);
+  const suggestions = useMemo(() => suggestAutomations({ tasks, flows }), [tasks, flows]);
   const driftById = useMemo(() => {
     const map: Record<string, string[]> = {};
     for (const flow of flows) map[flow.id] = permissionSnapshotDrift(flow.permissionSnapshot, snapshot);
@@ -84,6 +88,47 @@ export default function FlowsPage() {
         break;
     }
   };
+
+  const suggestionSection =
+    suggestions.length > 0 ? (
+      <Card padded className="mb-3">
+        <div className="row row-gap-2" style={{ alignItems: 'center', gap: 8 }}>
+          <Icon name="i-zap" size={14} />
+          <span className="fw-500">{t('flows.suggestionsTitle')}</span>
+        </div>
+        <p className="fs-sm muted mt-1">{t('flows.suggestionsDesc', { threshold: 3, days: 30 })}</p>
+        <ul className="flow-list mt-2" aria-label={t('flows.suggestionsTitle')}>
+          {suggestions.map((suggestion) => {
+            const agentName = agents.find((agent) => agent.id === suggestion.agentId)?.name ?? suggestion.agentId;
+            return (
+              <li key={suggestion.id} className="card" style={{ padding: '8px 10px' }}>
+                <div className="row row-gap-2 wrap" style={{ alignItems: 'center', gap: 8 }}>
+                  <span className="fw-500 fs-sm">{intentLabel(suggestion.intentId, t)}</span>
+                  <span className="fs-xs subtle">{agentName}</span>
+                  <span className="fs-xs subtle tabular">{t('flows.suggestionCount', { count: suggestion.count })}</span>
+                  <span className="grow" />
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon="i-plus"
+                    aria-label={`${t('flows.suggestionCreate')} — ${intentLabel(suggestion.intentId, t)}`}
+                    onClick={() => {
+                      const id = store.createFlowFromSuggestion(suggestion);
+                      if (id) {
+                        setSelectedId(id);
+                        toast.push({ message: t('flows.suggestionCreated'), tone: 'success' });
+                      }
+                    }}
+                  >
+                    {t('flows.suggestionCreate')}
+                  </Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+    ) : null;
 
   const header = (
     <SectionHeader
@@ -144,6 +189,7 @@ export default function FlowsPage() {
   return (
     <div className="page">
       {header}
+      {suggestionSection}
 
       {flows.length === 0 ? (
         <EmptyState

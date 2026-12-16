@@ -276,3 +276,95 @@ describe('flow execution', () => {
     expect(blockedTask?.agentId).toBe('agent-leo');
   });
 });
+
+describe('flow retry / backoff', () => {
+  it('schedules one retry after a failed run and succeeds when the cause clears (clearing the timer)', () => {
+    const store = makeStore();
+    store.state.agents = store.state.agents.map((agent) => (agent.id === 'agent-maya' ? { ...agent, status: 'offline' } : agent));
+    const id = store.createFlow({
+      name: 'Retry flow',
+      trigger: { kind: 'condition', expression: 'unread_notifications > 9999', connector: 'local' },
+      actions: [{ id: 'a1', kind: 'dispatchAgent', agentId: 'agent-maya', intentId: 'triageInbox', params: {} }],
+      permissionInherit: 'user',
+      permissionSnapshot: [],
+      retryPolicy: { attempts: 2, intervalMinutes: 5 },
+    });
+    store.setFlowStatus(id, 'enable');
+    store.runFlowNow(id);
+    let flow = store.state.flows.find((entry) => entry.id === id);
+    expect(flow?.status).toBe('enabled');
+    expect(flow?.failureStreak).toBe(1);
+    expect(flow?.retryAttempt).toBe(1);
+    expect(flow?.retryAt).toBeGreaterThan(Date.now());
+    expect(flow?.runs[0]).toMatchObject({ result: 'failed', reason: 'manual', errorCode: 'FLOW_INVALID_ACTION', retryAt: flow?.retryAt });
+    const due = flow?.retryAt as number;
+
+    // Not due yet: nothing runs.
+    store.tick(due - 1000);
+    expect(store.state.flows.find((entry) => entry.id === id)?.runs.length).toBe(1);
+
+    // The cause clears before the retry: the scheduled retry now succeeds.
+    store.state.agents = store.state.agents.map((agent) => (agent.id === 'agent-maya' ? { ...agent, status: 'standby' } : agent));
+    store.tick(due + 10);
+    flow = store.state.flows.find((entry) => entry.id === id);
+    expect(flow?.runs[0]).toMatchObject({ result: 'success', reason: 'retry' });
+    expect(flow?.runs[0]?.taskId).toBeTruthy();
+    expect(flow?.failureStreak).toBe(0);
+    expect(flow?.retryAt).toBeUndefined();
+    expect(flow?.retryAttempt).toBeUndefined();
+  });
+
+  it('exhausts the retry policy, clears the timer, and auto-pauses on the third consecutive failure', () => {
+    const store = makeStore();
+    const id = createFlow(store, {
+      name: 'Always failing',
+      actions: [{ id: 'a1', kind: 'connectorAction', agentId: 'agent-leo', connector: 'github', action: 'issue.close', params: { repo: 'acme/omni-web' } }],
+    }); // helper retryPolicy: 1 attempt, 5 minutes
+    store.runFlowNow(id);
+    let flow = store.state.flows.find((entry) => entry.id === id);
+    expect(flow?.failureStreak).toBe(1);
+    expect(flow?.retryAttempt).toBe(1);
+    expect(flow?.retryAt).toBeDefined();
+    const due = flow?.retryAt as number;
+
+    // The one allowed retry fails too: attempts exhausted → timer cleared, still enabled.
+    store.tick(due + 1);
+    flow = store.state.flows.find((entry) => entry.id === id);
+    expect(flow?.runs[0]).toMatchObject({ result: 'failed', reason: 'retry' });
+    expect(flow?.failureStreak).toBe(2);
+    expect(flow?.retryAt).toBeUndefined();
+    expect(flow?.retryAttempt).toBeUndefined();
+    expect(flow?.status).toBe('enabled');
+
+    // No lingering retry fires later.
+    store.tick(due + 60_000);
+    expect(store.state.flows.find((entry) => entry.id === id)?.runs.length).toBe(2);
+
+    // A third manual failure hits the failure streak threshold; no retry is scheduled.
+    store.runFlowNow(id);
+    flow = store.state.flows.find((entry) => entry.id === id);
+    expect(flow?.failureStreak).toBe(3);
+    expect(flow?.status).toBe('autoPaused');
+    expect(flow?.retryAt).toBeUndefined();
+    expect(flow?.runs[0]?.retryAt).toBeUndefined();
+  });
+
+  it('e-stop pauses a flow without scheduling a retry, and enabling/resuming resets the episode', () => {
+    const store = makeStore();
+    store.engageEStop();
+    const id = createFlow(store, { name: 'E-stop retry', actions: [{ id: 'a1', kind: 'notify', params: { title: 'Nope' } }] });
+    store.runFlowNow(id);
+    let flow = store.state.flows.find((entry) => entry.id === id);
+    expect(flow?.runs[0]?.result).toBe('paused');
+    expect(flow?.retryAt).toBeUndefined();
+    expect(flow?.retryAttempt).toBeUndefined();
+    expect(flow?.status).toBe('autoPaused');
+
+    // Resuming starts a fresh failure streak.
+    store.releaseEStop();
+    store.setFlowStatus(id, 'resume');
+    flow = store.state.flows.find((entry) => entry.id === id);
+    expect(flow?.status).toBe('enabled');
+    expect(flow?.failureStreak).toBe(0);
+  });
+});

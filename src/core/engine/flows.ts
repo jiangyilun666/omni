@@ -40,10 +40,12 @@ export function evaluateCondition(expression: string, metrics: FlowMetrics): { o
   }
 }
 
-export type FireReason = 'schedule' | 'condition';
+export type FireReason = 'schedule' | 'condition' | 'retry';
 
 export function shouldFire(flow: Flow, now: number, metrics: FlowMetrics): FireReason | null {
   if (flow.status !== 'enabled') return null;
+  // A scheduled retry for a failed run takes precedence over the next regular trigger.
+  if (flow.retryAt !== undefined && now >= flow.retryAt) return 'retry';
   if (flow.trigger.kind === 'schedule') {
     if (flow.nextRun !== undefined && now >= flow.nextRun) return 'schedule';
     return null;

@@ -10,6 +10,7 @@ import { MessageThread } from './MessageThread';
 import { Composer, type ComposerSubmit } from './Composer';
 import { ChatDrawer } from './ChatDrawer';
 import { exportSession } from './export-action';
+import { fileToBase64 } from '../../app/file-read';
 import { ShortcutManager } from './ShortcutManager';
 import { ShortcutFillDialog } from './ShortcutFillDialog';
 import { extractPlaceholders, suggestShortcutName } from '../../core/chat/shortcuts';
@@ -30,20 +31,6 @@ const EXPLORE: { prompt: string; labelKey: string; icon: IconId }[] = [
   { prompt: 'who are you', labelKey: 'chat.anchorWho', icon: 'i-user' },
   { prompt: '新人须知', labelKey: 'chat.anchorBriefing', icon: 'i-help' },
 ];
-
-/** Read a user-picked File as base64 (without the data: URL prefix). */
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const comma = result.indexOf(',');
-      resolve(comma >= 0 ? result.slice(comma + 1) : result);
-    };
-    reader.onerror = () => reject(new Error('ATT_FILE_INVALID'));
-    reader.readAsDataURL(file);
-  });
-}
 
 export function ChatPage() {
   const store = useStore();
