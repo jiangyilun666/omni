@@ -1,4 +1,4 @@
-# Omni
+﻿# Omni
 
 ### Self-hosted digital employees that run on **your** machine.
 
