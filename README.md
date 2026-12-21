@@ -1,3 +1,5 @@
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/jiangyilun666/omni/badge)](https://scorecard.dev/viewer/?uri=github.com/jiangyilun666/omni)
+
 ﻿# Omni
 
 ### Self-hosted digital employees that run on **your** machine.
