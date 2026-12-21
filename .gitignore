@@ -33,3 +33,7 @@ tmp-profile/
 debug.log
 docs/a11y/
 **/__pycache__/
+
+# security scan output / toolchain
+security/out/
+security/.tools/
