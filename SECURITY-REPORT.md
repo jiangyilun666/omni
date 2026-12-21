@@ -1,6 +1,6 @@
 ﻿# Security Self-Assessment — `omni`
 
-> **日期**：2026-12-21（UTC 基线） · **分支**：`main` · **扫描时提交**：`c4e91cb60401`（短哈希）
+> **日期**：2026-12-21（UTC 基线） · **分支**：`main` · **扫描时提交**：`c5a1b43`（Electron 42 升级合并后；短哈希）
 > **工具**：semgrep 1.190.0 · gitleaks 8.30.1 · trivy 0.77.0 · osv-scanner 2.8.0 · pip-audit 2.10.1（适用时）
 > **性质**：自动化自检，**不是第三方审计、渗透测试、认证或 LLM 红队**。聚合报告（14 个仓库）：https://github.com/jiangyilun666/jiangyilun666/blob/main/SECURITY-REPORT.md
 
@@ -11,15 +11,16 @@
 | semgrep（`p/security-audit`） | 0 |
 | gitleaks（完整历史 + 工作区，redacted） | 0 条（复扫） |
 | trivy（vuln + misconfig） | 0 漏洞 / 0 配置错误 |
-| osv-scanner（lockfile/manifest） | **81 advisories / 10 packages — 开放**（见下） |
+| osv-scanner（lockfile/manifest） | **33 advisories / 8 packages — 开放**（Electron 升级后；见下） |
 | pip-audit（Python，隔离 venv） | N/A（无 pyproject.toml） |
 
 ## 发现与处置
 
-- **开放依赖债（必须如实记录）**：OSV-Scanner 在 `pnpm-lock.yaml` 上报告 **81 条 advisory / 10 个包**，其中 `electron 33.4.11` 46 条、`tar 7.5.24` 22 条，其余为 `extract-zip`(2)、`minimatch`(2×2 个版本)、`@vitest/mocker`(2)、`tinypool`(2)、`glob`(1)、`semver`(1)、`vitest`(1)。OpenSSF Scorecard 的独立快照显示 78 条（统计聚合不同）；两者都说明**开放依赖债**。
-- 这些是 `devDependencies`（Electron/Vitest/构建链）为主；OMNI 仍是未发布 alpha，但桌面端会打包 Electron，不能视为"无风险"。Dependabot 已开 PR：#2 electron 33→42（CI 通过）、#1 vitest 3→4（CI 失败）、#4 npm group 7 项（CI 失败）。**没有自动合并**任何 major 升级；需要维护者评估/回归后再合。
+- **开放依赖债（已从 81 降到 33）**：合并 Dependabot **#2（electron 33.4.11 → 42.11.16，自动 CI 全绿）** 后，OSV-Scanner 在 `pnpm-lock.yaml` 上报告 **33 条 advisory / 8 个包**：`tar 7.5.24` 22 条，`minimatch` 10.2.6/9.0.9 各 2，`@vitest/mocker 3.2.7` 2，`tinypool 1.1.1` 2，`glob 7.2.3`、`semver 7.7.4`、`vitest 3.2.7` 各 1；electron 与 extract-zip 的 48 条已消失。OpenSSF Scorecard 旧快照的 78 条已过时。
+- 剩余 33 条全部来自 `devDependencies` 传递链（Vitest 3 与 Electron 工具链）。OSV 给出的修复版本都是 major（tar 8、minimatch 11、glob 14、tinypool 2、@vitest/mocker 4、vitest 4；仅 semver 有 7.8.6 小版本）。**没有用 `pnpm.overrides` 强锁 major**。
+- Dependabot 处理：已合并 #2 electron、#3 github-actions、#5 @types/react（均 CI 通过）；#1 vitest 3→4 仍开放且 CI 失败；#4 已被 `dependabot.yml`（npm 分组只含 minor/patch）拆分并 recreate 为 #5。Electron 42 的合并通过了自动 CI（verify / e2e / a11y），但**没有人工桌面 UI 回归**——这是下一步，而不是"已完全验证"。
 - semgrep 0 / gitleaks 0（沿用仓库既有 `.gitleaks.toml`）/ trivy 0（Trivy 未复现 pnpm 告警，以 OSV 为准）/ pip-audit N/A。
-- 这是本次 14 个仓库中**唯一有实质开放漏洞**的仓库；修复它是下一步，不在扫描 harness 里掩盖。
+- 这是 14 个仓库中**唯一有实质开放漏洞**的仓库；已部分修复（81→33），剩余需对 dev 工具链做 major 升级，不在扫描 harness 里掩盖。
 
 ## 覆盖范围与限制
 
