@@ -29,6 +29,8 @@ security team, no on-call rotation and no bug bounty.
 > (private vulnerability reporting). If the button is not available, open a minimal
 > public issue asking the maintainer to enable a private channel — without details.
 > Do not put exploit details in a public issue.
+>
+> Fallback email (if the private report button is unavailable): **3688079239@qq.com**.
 
 Please include:
 
