@@ -1,4 +1,4 @@
-﻿# Security policy
+# Security policy
 
 Omni is a self-hosted desktop application: it runs on your machine, stores your
 workspace on your machine, and makes **no network request at all** until you
