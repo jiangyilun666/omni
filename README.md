@@ -1,4 +1,4 @@
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/jiangyilun666/omni/badge)](https://scorecard.dev/viewer/?uri=github.com/jiangyilun666/omni)
+﻿[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/jiangyilun666/omni/badge)](https://scorecard.dev/viewer/?uri=github.com/jiangyilun666/omni)
 
 ﻿# Omni
 

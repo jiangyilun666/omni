@@ -1,4 +1,4 @@
-# security/ — reproducible security baseline (self-assessment, not an audit)
+﻿# security/ — reproducible security baseline (self-assessment, not an audit)
 
 This directory runs five free, local scanners and writes JSON/log output to `security/out/`
 (gitignored). It is a **self-assessment** to catch known classes of issues and to make the

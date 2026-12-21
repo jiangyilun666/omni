@@ -1,4 +1,4 @@
-# Security Self-Assessment — `omni`
+﻿# Security Self-Assessment — `omni`
 
 > **日期**：2026-12-21（UTC 基线） · **分支**：`main` · **扫描时提交**：`c4e91cb60401`（短哈希）
 > **工具**：semgrep 1.190.0 · gitleaks 8.30.1 · trivy 0.77.0 · osv-scanner 2.8.0 · pip-audit 2.10.1（适用时）
