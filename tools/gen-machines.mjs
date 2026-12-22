@@ -25,7 +25,7 @@ if (!existsSync(vitest)) {
 }
 
 const checkOnly = process.argv.includes('--check');
-const result = spawnSync(vitest, ['run', 'tests/generated.test.ts', '--reporter=basic'], {
+const result = spawnSync(vitest, ['run', 'tests/generated.test.ts', '--reporter=dot'], {
   cwd: repo,
   stdio: 'inherit',
   // Without UPDATE_MACHINES the test compares instead of rewriting, which is the
