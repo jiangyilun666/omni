@@ -1,6 +1,6 @@
 ﻿# Security Self-Assessment — `omni`
 
-> **日期**：2026-12-21（UTC 基线） · **分支**：`main` · **扫描时提交**：`c5a1b43`（Electron 42 升级合并后；短哈希）
+> **日期**：2026-12-22（UTC，依赖升级后） · **分支**：`main` · **扫描时提交**：`fa914a1`（vitest 4 + overrides 合并后；短哈希）
 > **工具**：semgrep 1.190.0 · gitleaks 8.30.1 · trivy 0.77.0 · osv-scanner 2.8.0 · pip-audit 2.10.1（适用时）
 > **性质**：自动化自检，**不是第三方审计、渗透测试、认证或 LLM 红队**。聚合报告（14 个仓库）：https://github.com/jiangyilun666/jiangyilun666/blob/main/SECURITY-REPORT.md
 
@@ -11,22 +11,23 @@
 | semgrep（`p/security-audit`） | 0 |
 | gitleaks（完整历史 + 工作区，redacted） | 0 条（复扫） |
 | trivy（vuln + misconfig） | 0 漏洞 / 0 配置错误 |
-| osv-scanner（lockfile/manifest） | **33 advisories / 8 packages — 开放**（Electron 升级后；见下） |
+| osv-scanner（lockfile/manifest） | **1 advisory / 1 package — 开放**（plist 3.1.0；见下） |
 | pip-audit（Python，隔离 venv） | N/A（无 pyproject.toml） |
 
 ## 发现与处置
 
-- **开放依赖债（已从 81 降到 33）**：合并 Dependabot **#2（electron 33.4.11 → 42.11.16，自动 CI 全绿）** 后，OSV-Scanner 在 `pnpm-lock.yaml` 上报告 **33 条 advisory / 8 个包**：`tar 7.5.24` 22 条，`minimatch` 10.2.6/9.0.9 各 2，`@vitest/mocker 3.2.7` 2，`tinypool 1.1.1` 2，`glob 7.2.3`、`semver 7.7.4`、`vitest 3.2.7` 各 1；electron 与 extract-zip 的 48 条已消失。OpenSSF Scorecard 旧快照的 78 条已过时。
-- 剩余 33 条全部来自 `devDependencies` 传递链（Vitest 3 与 Electron 工具链）。OSV 给出的修复版本都是 major（tar 8、minimatch 11、glob 14、tinypool 2、@vitest/mocker 4、vitest 4；仅 semver 有 7.8.6 小版本）。**没有用 `pnpm.overrides` 强锁 major**。
-- Dependabot 处理：已合并 #2 electron、#3 github-actions、#5 @types/react（均 CI 通过）；#1 vitest 3→4 仍开放且 CI 失败；#4 已被 `dependabot.yml`（npm 分组只含 minor/patch）拆分并 recreate 为 #5。Electron 42 的合并通过了自动 CI（verify / e2e / a11y），但**没有人工桌面 UI 回归**——这是下一步，而不是"已完全验证"。
-- semgrep 0 / gitleaks 0（沿用仓库既有 `.gitleaks.toml`）/ trivy 0（Trivy 未复现 pnpm 告警，以 OSV 为准）/ pip-audit N/A。
-- 这是 14 个仓库中**唯一有实质开放漏洞**的仓库；已部分修复（81→33），剩余需对 dev 工具链做 major 升级，不在扫描 harness 里掩盖。
+- **开放依赖债（已从 81 降到 1）**：完成两轮升级——**vitest 3.2.7 → 4.1.12**（PR #1 / commit `76ec845`；`@vitest/mocker`、`tinypool`、`vitest` 的旧版本告警消失；vitest 4 移除 `basic` reporter，已在 `package.json` 与 `tools/gen-machines.mjs` 改为 `dot`）与**定向 overrides**（PR #6 / commit `fa914a1`：`semver 7.7.4→7.8.6`、`tar 7.5.24→8.1.12`、`minimatch 9.0.9/10.2.6→11.0.20`，配置在 `pnpm-workspace.yaml` 的 `overrides`）。当前 OSV-Scanner 只剩 **1 条 advisory / 1 个包**：`plist 3.1.0` — GHSA-rwwr-mcmf-whxp（binary property-list parser 无界递归；OSV fixed 5.0.1）。
+- **为什么 `plist` 未修**：最新 `electron-builder 26.18.0` / `app-builder-lib 26.18.0` 仍固定 `plist 3.1.0`；修复版 `plist 5.0.1` 是 **ESM-only**（`type: module`，exports 只有 import），而 app-builder-lib 以 CJS `require("plist")` 加载，强锁会破坏打包；无上游新版本可用。影响限于构建期 macOS plist 解析，不是运行时依赖；保留并如实记录。
+- **为什么不强行升 `glob`**：`glob 7.2.3` 仍由 `@electron/asar 3.4.1`（electron-builder 26.18.0 固定）与旧 `rimraf` 使用；`@electron/asar` 用 glob 7 的回调 API，`@electron/asar 4` 是 ESM-only 且与 CJS 的 app-builder-lib 不兼容。最终 OSV 快照未再标记 glob（漏洞库当日有变化），因此未用 override 冒险替换。`minimatch 11` 只定向替换 9.0.9/10.2.6，保留 `@electron/asar` 的 3.1.5，避免破坏它的 `minimatch` 调用方式。
+- **验证**：PR #1 与 PR #6 的 CI（verify / e2e / a11y / secret scanning）均 success；合并后 main CI 与 Security scan success。本地 `typecheck`、961 tests、`e2e:mock`、docs/machines、`vite build` 通过；`app-builder-lib` / `@electron/universal` / `node-gyp` 模块加载与 tar/minimatch 实际解析烟测通过。**桌面启动回归**：Electron 42 启动并加载 `dist/index.html#main`，窗口标题 `Omni`，首屏截图见 `security/desktop-smoke-2026-12-22.png`（自动启动 + 人工查看截图；不是完整人工交互回归）。`electron-builder --dir` 打包烟测因工具下载在当前网络挂起、未完成（见下）。
+- semgrep 0 / gitleaks 0（沿用仓库既有 `.gitleaks.toml`）/ trivy 0（Trivy 未复现 pnpm 告警，以 OSV 为准）/ pip-audit N/A；复扫 OSV 为 1 条（plist）。
+- 这是 14 个仓库中唯一仍有开放 advisory 的仓库，已从 81 降到 1（剩下 1 条为上游构建工具链阻塞）；未在扫描 harness 里掩盖。
 
 ## 覆盖范围与限制
 
 - 覆盖范围：semgrep（`p/security-audit` 规则）、gitleaks（完整 Git 历史 + 工作区，redacted）、trivy（依赖漏洞 + 配置错误；未启用 secret 扫描器，避免与 gitleaks 重复）、osv-scanner（lockfile/manifest）、pip-audit（仅 Python 项目、隔离 venv）。
-- **没有做**：DAST、模糊测试、LLM/prompt-injection 红队、人工逐行审计、依赖升级的运行时回归；**不是第三方审计、不是认证、不是渗透测试**。
-- 依赖覆盖受 lockfile 限制：仅 `omni` 提交了锁文件；Python 仓库只有 `pyproject.toml`（`pip-audit` 审计隔离环境里解析出的依赖）；多个 JS 仓库没有 lockfile，OSV/Trivy 可能找不到包源——"扫描无发现"不等于"依赖干净"。
+- **没有做**：DAST、模糊测试、LLM/prompt-injection 红队、人工逐行审计、完整的人工桌面交互回归；桌面启动只做了自动启动 + 截图检查；完整 `electron-builder` 安装包构建在当前网络未验证（`--dir` 因下载工具挂起）。**不是第三方审计、不是认证、不是渗透测试**。
+- 依赖覆盖：`omni` 是 14 个仓库中唯一有真实运行时/构建依赖树的仓库，已有 `pnpm-lock.yaml`（本次已更新）；其余 JS 仓库无依赖，4 个 Python 仓库 `dependencies=[]`（仅有 dev 工具范围，由 Dependabot 管理）。`pip-audit` 审计安装环境。
 - 规则库/漏洞库（semgrep registry、OSV、Trivy DB）会随时间变化，工具版本固定而**漏洞库快照不固定**，重跑结果可能变化。
 - gitleaks 历史扫描包含测试夹具/生成物；已审阅的 `.gitleaks.toml` 允许项仅限测试材料（不得加入真实密钥）。
 - trivy 没有复现 `omni` 的 pnpm 依赖告警，而 OSV-Scanner 复现了——不同工具对 lockfile 的覆盖不同；本报告以 OSV 结果为准。
