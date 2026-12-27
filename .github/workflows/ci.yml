@@ -16,6 +16,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 # The repository is public and read-only for CI; nothing here needs to write.
 permissions:
@@ -23,7 +24,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -139,3 +140,23 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Public repositories under a user account need no licence. An
           # organisation-owned repository needs GITLEAKS_LICENSE as a secret.
+
+  all-green:
+    name: all-green
+    if: always()
+    needs: [verify, e2e-shell, a11y, gitleaks]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every required job to succeed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ['NEEDS'])
+          bad = {k: v.get('result') for k, v in needs.items() if v.get('result') != 'success'}
+          if bad:
+              print('non-success required jobs:', bad, file=sys.stderr)
+              sys.exit(1)
+          print('all required jobs succeeded:', ', '.join(sorted(needs)))
+          PY
