@@ -17,6 +17,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "26 3 * * *"
 
 # The repository is public and read-only for CI; nothing here needs to write.
 permissions:
